@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Public
@@ -86,6 +87,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.traxxiontech.savebox.R
 import com.traxxiontech.savebox.data.local.DownloadEntity
+import com.traxxiontech.savebox.i18n.LocalAppStrings
 import com.traxxiontech.savebox.model.AnalyzedMedia
 import com.traxxiontech.savebox.model.MediaFormatOption
 import com.traxxiontech.savebox.model.MediaType
@@ -111,8 +113,10 @@ fun HomeScreen(
     onOpenPrivacyPolicy: () -> Unit,
     onOpenBrowser: () -> Unit,
     onOpenAudioPlayer: () -> Unit,
+    onOpenUpdates: () -> Unit = {},
     onPlayMedia: (DownloadEntity) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val urlInput by viewModel.urlInput.collectAsStateWithLifecycle()
     val clipboardSuggestion by viewModel.clipboardSuggestion.collectAsStateWithLifecycle()
     val analyzeState by viewModel.analyzeState.collectAsStateWithLifecycle()
@@ -169,7 +173,7 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Smart URL Media Bot & Offline Studio",
+                            text = strings.homeTagline,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -177,14 +181,14 @@ fun HomeScreen(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         FilterChip(
                             selected = passRemainingMinutes > 0L,
                             onClick = { viewModel.openDownloadPassAd() },
                             label = {
                                 Text(
-                                    text = if (passRemainingMinutes > 0L) "${passRemainingMinutes}m Pass" else "Unlock Pass",
+                                    text = if (passRemainingMinutes > 0L) "${passRemainingMinutes}m Pass" else "Pass",
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             },
@@ -196,6 +200,21 @@ fun HomeScreen(
                                 )
                             }
                         )
+
+                        IconButton(
+                            onClick = onOpenUpdates,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                                .testTag("home_updates_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Notifications,
+                                contentDescription = strings.updatesAndNotices,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
 
                         IconButton(
                             onClick = onOpenQueue,
@@ -282,10 +301,12 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Paste Link to Fetch Video or Image",
+                            text = strings.pasteLinkPrompt,
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         MediaSourceBadgeChip(label = "Link Bot")
                     }
 
@@ -362,7 +383,7 @@ fun HomeScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Paste")
+                            Text(strings.pasteButton)
                         }
 
                         Button(
@@ -383,7 +404,7 @@ fun HomeScreen(
                                 modifier = Modifier.size(19.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Fetch Media", fontWeight = FontWeight.Bold)
+                            Text(strings.fetchMediaButton, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -486,7 +507,7 @@ fun HomeScreen(
             // Quick Actions
             item {
                 Text(
-                    text = "Quick Actions",
+                    text = strings.quickActions,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -542,7 +563,7 @@ fun HomeScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "SaveBox Vault Statistics",
+                                text = strings.vaultStats,
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -588,7 +609,7 @@ fun HomeScreen(
             // Recent Downloads
             item {
                 SectionHeaderRow(
-                    title = "Recent Downloads",
+                    title = strings.recentDownloads,
                     actionLabel = "View All",
                     onAction = onOpenLibrary
                 )
@@ -634,7 +655,7 @@ fun HomeScreen(
             if (favorites.isNotEmpty()) {
                 item {
                     SectionHeaderRow(
-                        title = "Favorites",
+                        title = strings.favorites,
                         actionLabel = "See All",
                         onAction = onOpenLibrary
                     )

@@ -105,6 +105,7 @@ import coil.compose.AsyncImage
 import com.traxxiontech.savebox.R
 import com.traxxiontech.savebox.data.local.DownloadEntity
 import com.traxxiontech.savebox.data.local.PlaylistWithTracks
+import com.traxxiontech.savebox.i18n.LocalAppStrings
 import com.traxxiontech.savebox.model.LibraryFilter
 import com.traxxiontech.savebox.model.MediaType
 import com.traxxiontech.savebox.model.SortOption
@@ -136,14 +137,15 @@ fun LibraryScreen(
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val isScanning by viewModel.isScanningDeviceMedia.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val strings = LocalAppStrings.current
 
-    var gridColumns by remember { mutableIntStateOf(settings.libraryGridColumns.coerceIn(3, 10)) }
+    var gridColumns by remember { mutableIntStateOf(settings.libraryGridColumns.coerceIn(3, 6)) }
     var pinchScaleFloat by remember { mutableFloatStateOf(gridColumns.toFloat()) }
     var isPinchingGrid by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings.libraryGridColumns) {
         if (!isPinchingGrid) {
-            val clamped = settings.libraryGridColumns.coerceIn(3, 10)
+            val clamped = settings.libraryGridColumns.coerceIn(3, 6)
             gridColumns = clamped
             pinchScaleFloat = clamped.toFloat()
         }
@@ -241,7 +243,7 @@ fun LibraryScreen(
             ) {
                 Column {
                     Text(
-                        text = "Media Hub & Library",
+                        text = strings.libraryTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -325,7 +327,7 @@ fun LibraryScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.GridView,
-                                    contentDescription = "Grid View",
+                                    contentDescription = strings.gridViewLabel,
                                     tint = if (isGridView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -343,7 +345,7 @@ fun LibraryScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ViewList,
-                                    contentDescription = "List View",
+                                    contentDescription = strings.listViewLabel,
                                     tint = if (!isGridView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -375,7 +377,7 @@ fun LibraryScreen(
                                 expanded = gridSizeMenuExpanded,
                                 onDismissRequest = { gridSizeMenuExpanded = false }
                             ) {
-                                (3..10).forEach { cols ->
+                                (3..6).forEach { cols ->
                                     DropdownMenuItem(
                                         text = { Text(if (cols == gridColumns) "✓ ${cols}× Grid" else "${cols}× Grid") },
                                         onClick = {
@@ -412,7 +414,7 @@ fun LibraryScreen(
                     ) {
                         Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Photos & Videos", style = MaterialTheme.typography.labelMedium)
+                        Text(strings.photosAndVideos, style = MaterialTheme.typography.labelMedium)
                     }
                     OutlinedButton(
                         onClick = { songPicker.launch(arrayOf("audio/*")) },
@@ -421,7 +423,7 @@ fun LibraryScreen(
                     ) {
                         Icon(Icons.Filled.LibraryMusic, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Add Songs", style = MaterialTheme.typography.labelMedium)
+                        Text(strings.addSongs, style = MaterialTheme.typography.labelMedium)
                     }
                     OutlinedButton(
                         onClick = { folderScannerLauncher.launch(null) },
@@ -430,7 +432,7 @@ fun LibraryScreen(
                     ) {
                         Icon(Icons.Filled.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Scan Folder", style = MaterialTheme.typography.labelMedium)
+                        Text(strings.scanFolder, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -441,7 +443,7 @@ fun LibraryScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { viewModel.setLibrarySearchQuery(it) },
-                placeholder = { Text("Search photos, videos, songs, artists...") },
+                placeholder = { Text(strings.librarySearchHint) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
@@ -485,7 +487,7 @@ fun LibraryScreen(
                 FilterChip(
                     selected = folderFilter == null,
                     onClick = { viewModel.setSelectedFolderFilter(null) },
-                    label = { Text("All Folders") },
+                    label = { Text(strings.allFolders) },
                     leadingIcon = {
                         Icon(Icons.Filled.Folder, contentDescription = null, modifier = Modifier.size(15.dp))
                     }
@@ -540,11 +542,7 @@ fun LibraryScreen(
                     }
                 }
             } else if (isGridView) {
-                val gridSpacing = when {
-                    gridColumns >= 7 -> 4.dp
-                    gridColumns >= 5 -> 6.dp
-                    else -> 10.dp
-                }
+                val gridSpacing = if (gridColumns >= 5) 6.dp else 10.dp
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -558,8 +556,8 @@ fun LibraryScreen(
                                         val zoom = event.calculateZoom()
                                         if (zoom != 1f && abs(zoom - 1f) > 0.004f) {
                                             isPinchingGrid = true
-                                            pinchScaleFloat = (pinchScaleFloat * zoom).coerceIn(3f, 10f)
-                                            val snapped = pinchScaleFloat.roundToInt().coerceIn(3, 10)
+                                            pinchScaleFloat = (pinchScaleFloat * zoom).coerceIn(3f, 6f)
+                                            val snapped = pinchScaleFloat.roundToInt().coerceIn(3, 6)
                                             if (snapped != gridColumns) {
                                                 gridColumns = snapped
                                                 viewModel.setLibraryGridColumns(snapped)
@@ -887,56 +885,6 @@ private fun LibraryGridCard(
     val mType = MediaType.fromString(item.mediaType)
     val coverModel = remember(item.id, item.thumbnailUrl, item.localFilePath, item.localUri) {
         resolveCoverModel(item)
-    }
-
-    if (gridColumns >= 7) {
-        // Ultra-dense 7x..10x iPhone photo/media sheet tile
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(8.dp))
-                .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
-                .clickable(onClick = onPlay)
-        ) {
-            AsyncImage(
-                model = coverModel,
-                contentDescription = item.title,
-                placeholder = painterResource(id = R.drawable.img_album_placeholder),
-                error = painterResource(id = R.drawable.img_album_placeholder),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            ThumbnailDownloadProgressOverlay(
-                progress = item.progressFraction,
-                status = item.status,
-                isIndeterminate = item.status == "DOWNLOADING" && item.fileSizeBytes <= 0L,
-                modifier = Modifier.fillMaxSize(),
-                ringSize = 24.dp
-            )
-            if (mType == MediaType.VIDEO) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = "Video",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(2.dp)
-                        .size(12.dp)
-                )
-            } else if (mType == MediaType.AUDIO) {
-                Icon(
-                    imageVector = Icons.Filled.AudioFile,
-                    contentDescription = "Audio",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(2.dp)
-                        .size(11.dp)
-                )
-            }
-        }
-        return
     }
 
     if (gridColumns >= 4) {

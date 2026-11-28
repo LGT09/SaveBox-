@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.traxxiontech.savebox.i18n.LocalAppStrings
 import com.traxxiontech.savebox.ui.components.AnimatedAuroraBackdrop
 import com.traxxiontech.savebox.ui.components.LiquidGlassCard
 import com.traxxiontech.savebox.ui.components.SaveBoxOrbitalLogo
@@ -93,6 +94,7 @@ fun PrivacyPolicyGateScreen(
     onAccept: () -> Unit,
     onDecline: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var agreed by remember { mutableStateOf(false) }
 
     AnimatedAuroraBackdrop {
@@ -118,13 +120,13 @@ fun PrivacyPolicyGateScreen(
                     SaveBoxOrbitalLogo(size = 54.dp, isAnimating = true)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Privacy Policy & Terms",
+                            text = strings.privacyTitle,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Please read and accept before using SaveBox",
+                            text = strings.privacySubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -204,7 +206,7 @@ fun PrivacyPolicyGateScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "I have read and accept the SaveBox Privacy Policy and Responsible Use Terms.",
+                            text = strings.privacyAgreeLabel,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
@@ -225,7 +227,7 @@ fun PrivacyPolicyGateScreen(
                                 .testTag("privacy_decline_button"),
                             shape = RoundedCornerShape(16.dp)
                         ) {
-                            Text("Decline")
+                            Text(strings.privacyDecline)
                         }
 
                         Button(
@@ -247,7 +249,7 @@ fun PrivacyPolicyGateScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Accept & Continue", fontWeight = FontWeight.Bold)
+                            Text(strings.privacyAcceptContinue, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -265,6 +267,7 @@ fun PrivacyPolicyScreen(
     policyVersion: String,
     onBack: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val acceptedDateLabel = remember(acceptedAt) {
         if (acceptedAt > 0L) {
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(acceptedAt))
@@ -287,7 +290,7 @@ fun PrivacyPolicyScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("privacy_back_button")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backLabel)
                 }
                 Icon(
                     imageVector = Icons.Filled.PrivacyTip,
@@ -297,7 +300,7 @@ fun PrivacyPolicyScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
-                        text = "Privacy Policy",
+                        text = strings.privacyTitle,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )

@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
             SaveBoxTheme(
                 themeMode = settings.themeMode,
                 themePalette = settings.themePalette,
+                language = settings.language,
                 dynamicColor = settings.dynamicColor,
                 backgroundImagePath = settings.backgroundImagePath,
                 backgroundColorBlendMode = settings.backgroundColorBlendMode,

@@ -22,6 +22,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.traxxiontech.savebox.i18n.AppLanguage
+import com.traxxiontech.savebox.i18n.LocalAppStrings
+import com.traxxiontech.savebox.i18n.stringsForLanguage
 import com.traxxiontech.savebox.model.AppThemeMode
 import com.traxxiontech.savebox.model.AppThemePalette
 import com.traxxiontech.savebox.model.BackgroundColorBlendMode
@@ -376,8 +379,9 @@ val SaveBoxShapes = Shapes(
 
 @Composable
 fun SaveBoxTheme(
-    themeMode: AppThemeMode = AppThemeMode.DARK,
+    themeMode: AppThemeMode = AppThemeMode.LIGHT,
     themePalette: AppThemePalette = AppThemePalette.OBSIDIAN_CYAN,
+    language: String = AppLanguage.ENGLISH.storedKey,
     dynamicColor: Boolean = false,
     backgroundImagePath: String? = null,
     backgroundColorBlendMode: BackgroundColorBlendMode = BackgroundColorBlendMode.AUTO_FROM_IMAGE,
@@ -436,9 +440,12 @@ fun SaveBoxTheme(
         }
     }
 
+    val resolvedStrings = stringsForLanguage(AppLanguage.fromStored(language))
+
     CompositionLocalProvider(
         LocalSaveBoxGlassTokens provides glassTokens,
-        LocalSaveBoxBackgroundConfig provides bgConfig
+        LocalSaveBoxBackgroundConfig provides bgConfig,
+        LocalAppStrings provides resolvedStrings
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

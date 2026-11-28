@@ -13,4 +13,6 @@
     <string name="download_channel_desc">Shows live progress for active media downloads</string>
     <string name="playback_channel_name">SaveBox Media Player</string>
     <string name="playback_channel_desc">Background audio playback controls</string>
+    <string name="updates_channel_name">SaveBox Updates &amp; Notices</string>
+    <string name="updates_channel_desc">Alerts for new SaveBox versions, changelogs, and admin announcements</string>
 </resources>

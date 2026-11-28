@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.traxxiontech.savebox.R
 import com.traxxiontech.savebox.data.local.DownloadEntity
+import com.traxxiontech.savebox.i18n.LocalAppStrings
 import com.traxxiontech.savebox.model.MediaType
 import com.traxxiontech.savebox.model.SearchResultItem
 import com.traxxiontech.savebox.model.SearchScope
@@ -85,6 +86,7 @@ fun SearchScreen(
     onPlayStreamVideo: (DownloadEntity) -> Unit,
     onPlayLocal: (DownloadEntity) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val query by viewModel.globalSearchQuery.collectAsStateWithLifecycle()
     val scope by viewModel.searchScope.collectAsStateWithLifecycle()
     val onlineState by viewModel.onlineSearchState.collectAsStateWithLifecycle()
@@ -132,7 +134,7 @@ fun SearchScreen(
                 .padding(horizontal = 16.dp)
         ) {
             Text(
-                text = "YouTube & Vault Search",
+                text = strings.searchTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 12.dp, bottom = 10.dp)
@@ -146,7 +148,7 @@ fun SearchScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { viewModel.setGlobalSearchQuery(it) },
-                    placeholder = { Text("Search songs, videos or Saved Library...") },
+                    placeholder = { Text(strings.searchPlaceholder) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         IconButton(onClick = {
@@ -179,7 +181,7 @@ fun SearchScreen(
                         .testTag("global_search_button"),
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Text("Go")
+                    Text(strings.goButton)
                 }
             }
 

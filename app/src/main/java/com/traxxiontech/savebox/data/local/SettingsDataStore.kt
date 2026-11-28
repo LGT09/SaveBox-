@@ -23,10 +23,11 @@ private val Context.saveBoxDataStore: DataStore<Preferences> by preferencesDataS
 
 data class UserSettings(
     val isLoaded: Boolean = false,
+    val hasSelectedLanguage: Boolean = false,
     val hasAcceptedPrivacyPolicy: Boolean = false,
     val privacyPolicyAcceptedAt: Long = 0L,
     val privacyPolicyVersion: String = "1.0",
-    val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val themeMode: AppThemeMode = AppThemeMode.LIGHT,
     val themePalette: AppThemePalette = AppThemePalette.OBSIDIAN_CYAN,
     val visualizerStyle: VisualizerStyle = VisualizerStyle.SPECTRUM_BARS,
     val dynamicColor: Boolean = false,
@@ -51,7 +52,8 @@ data class UserSettings(
     val extractedPrimaryArgb: Long? = null,
     val extractedSecondaryArgb: Long? = null,
     val extractedSurfaceArgb: Long? = null,
-    val extractedBackgroundArgb: Long? = null
+    val extractedBackgroundArgb: Long? = null,
+    val lastNotifiedAnnouncementMs: Long = 0L
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -61,6 +63,7 @@ class SettingsDataStore(private val context: Context) {
     }
 
     private object Keys {
+        val HAS_SELECTED_LANGUAGE = booleanPreferencesKey("has_selected_language")
         val HAS_ACCEPTED_PRIVACY = booleanPreferencesKey("has_accepted_privacy_policy")
         val PRIVACY_ACCEPTED_AT = longPreferencesKey("privacy_policy_accepted_at")
         val PRIVACY_VERSION = stringPreferencesKey("privacy_policy_version")
@@ -90,17 +93,19 @@ class SettingsDataStore(private val context: Context) {
         val EXTRACTED_SECONDARY_ARGB = longPreferencesKey("extracted_secondary_argb")
         val EXTRACTED_SURFACE_ARGB = longPreferencesKey("extracted_surface_argb")
         val EXTRACTED_BACKGROUND_ARGB = longPreferencesKey("extracted_background_argb")
+        val LAST_NOTIFIED_ANNOUNCEMENT_MS = longPreferencesKey("last_notified_announcement_ms")
     }
 
     val settingsFlow: Flow<UserSettings> = context.saveBoxDataStore.data.map { prefs ->
         UserSettings(
             isLoaded = true,
+            hasSelectedLanguage = prefs[Keys.HAS_SELECTED_LANGUAGE] ?: false,
             hasAcceptedPrivacyPolicy = prefs[Keys.HAS_ACCEPTED_PRIVACY] ?: false,
             privacyPolicyAcceptedAt = prefs[Keys.PRIVACY_ACCEPTED_AT] ?: 0L,
             privacyPolicyVersion = prefs[Keys.PRIVACY_VERSION] ?: CURRENT_POLICY_VERSION,
             themeMode = prefs[Keys.THEME_MODE]?.let { name ->
                 AppThemeMode.entries.firstOrNull { it.name == name }
-            } ?: AppThemeMode.DARK,
+            } ?: AppThemeMode.LIGHT,
             themePalette = prefs[Keys.THEME_PALETTE]?.let { name ->
                 AppThemePalette.entries.firstOrNull { it.name == name }
             } ?: AppThemePalette.OBSIDIAN_CYAN,
@@ -119,7 +124,7 @@ class SettingsDataStore(private val context: Context) {
                 RepeatPlaybackMode.entries.firstOrNull { it.name == name }
             } ?: RepeatPlaybackMode.OFF,
             defaultSeekStepSec = (prefs[Keys.DEFAULT_SEEK_STEP_SEC] ?: 10).coerceIn(5, 60),
-            libraryGridColumns = (prefs[Keys.LIBRARY_GRID_COLUMNS] ?: 3).coerceIn(3, 10),
+            libraryGridColumns = (prefs[Keys.LIBRARY_GRID_COLUMNS] ?: 3).coerceIn(3, 6),
             language = prefs[Keys.LANGUAGE] ?: "English",
             customSubfolder = prefs[Keys.CUSTOM_SUBFOLDER] ?: "Auto by Type",
             customFolderTreeUri = prefs[Keys.CUSTOM_FOLDER_TREE_URI],
@@ -133,8 +138,16 @@ class SettingsDataStore(private val context: Context) {
             extractedPrimaryArgb = prefs[Keys.EXTRACTED_PRIMARY_ARGB],
             extractedSecondaryArgb = prefs[Keys.EXTRACTED_SECONDARY_ARGB],
             extractedSurfaceArgb = prefs[Keys.EXTRACTED_SURFACE_ARGB],
-            extractedBackgroundArgb = prefs[Keys.EXTRACTED_BACKGROUND_ARGB]
+            extractedBackgroundArgb = prefs[Keys.EXTRACTED_BACKGROUND_ARGB],
+            lastNotifiedAnnouncementMs = prefs[Keys.LAST_NOTIFIED_ANNOUNCEMENT_MS] ?: 0L
         )
+    }
+
+    suspend fun selectInitialLanguage(language: String) {
+        context.saveBoxDataStore.edit {
+            it[Keys.LANGUAGE] = language
+            it[Keys.HAS_SELECTED_LANGUAGE] = true
+        }
     }
 
     suspend fun acceptPrivacyPolicy() {
@@ -198,11 +211,18 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun setLibraryGridColumns(columns: Int) {
-        context.saveBoxDataStore.edit { it[Keys.LIBRARY_GRID_COLUMNS] = columns.coerceIn(3, 10) }
+        context.saveBoxDataStore.edit { it[Keys.LIBRARY_GRID_COLUMNS] = columns.coerceIn(3, 6) }
     }
 
     suspend fun setLanguage(language: String) {
-        context.saveBoxDataStore.edit { it[Keys.LANGUAGE] = language }
+        context.saveBoxDataStore.edit {
+            it[Keys.LANGUAGE] = language
+            it[Keys.HAS_SELECTED_LANGUAGE] = true
+        }
+    }
+
+    suspend fun setLastNotifiedAnnouncementMs(timestampMs: Long) {
+        context.saveBoxDataStore.edit { it[Keys.LAST_NOTIFIED_ANNOUNCEMENT_MS] = timestampMs }
     }
 
     suspend fun setCustomSubfolder(folder: String) {

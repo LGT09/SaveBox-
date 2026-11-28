@@ -15,6 +15,13 @@ import com.traxxiontech.savebox.data.download.StorageManager
 import com.traxxiontech.savebox.data.local.FavoriteEntity
 import com.traxxiontech.savebox.data.local.SaveBoxDatabase
 import com.traxxiontech.savebox.data.local.SettingsDataStore
+import com.traxxiontech.savebox.data.local.UserSettings
+import com.traxxiontech.savebox.data.remote.AdminAnnouncement
+import com.traxxiontech.savebox.data.remote.AnnouncementCategory
+import com.traxxiontech.savebox.data.remote.AnnouncementsRepository
+import com.traxxiontech.savebox.i18n.AppLanguage
+import com.traxxiontech.savebox.i18n.stringsForLanguage
+import com.traxxiontech.savebox.model.AppThemeMode
 import com.traxxiontech.savebox.model.BackgroundColorBlendMode
 import com.traxxiontech.savebox.model.RepeatPlaybackMode
 import com.traxxiontech.savebox.ui.components.RewardedDownloadPassDialog
@@ -214,7 +221,7 @@ class SaveBoxFeaturesRobolectricTest {
         )
         store.setCustomBackground("/data/user/0/com.traxxiontech.savebox/files/backgrounds/bg.jpg", sampleTheme)
         store.setBackgroundColorBlendMode(BackgroundColorBlendMode.MANUAL_PALETTE)
-        store.setLibraryGridColumns(10)
+        store.setLibraryGridColumns(6)
         store.setDefaultRepeatMode(RepeatPlaybackMode.REPEAT_ONE)
         store.setDefaultSeekStepSec(15)
 
@@ -222,12 +229,12 @@ class SaveBoxFeaturesRobolectricTest {
         assertEquals("/data/user/0/com.traxxiontech.savebox/files/backgrounds/bg.jpg", loaded.backgroundImagePath)
         assertEquals(BackgroundColorBlendMode.MANUAL_PALETTE, loaded.backgroundColorBlendMode)
         assertEquals(0xFF7A56B4L, loaded.extractedPrimaryArgb)
-        assertEquals(10, loaded.libraryGridColumns)
+        assertEquals(6, loaded.libraryGridColumns)
         assertEquals(RepeatPlaybackMode.REPEAT_ONE, loaded.defaultRepeatMode)
         assertEquals(15, loaded.defaultSeekStepSec)
 
         store.setLibraryGridColumns(99)
-        assertEquals(10, store.settingsFlow.first().libraryGridColumns)
+        assertEquals(6, store.settingsFlow.first().libraryGridColumns)
         store.setLibraryGridColumns(1)
         assertEquals(3, store.settingsFlow.first().libraryGridColumns)
 
@@ -235,6 +242,49 @@ class SaveBoxFeaturesRobolectricTest {
         val cleared = store.settingsFlow.first()
         assertNull(cleared.backgroundImagePath)
         assertNull(cleared.extractedPrimaryArgb)
+    }
+
+    @Test
+    fun defaultUserSettings_usesLightPearlAndRequiresFirstLaunchLanguageSelection() {
+        val defaults = UserSettings()
+        assertEquals(AppThemeMode.LIGHT, defaults.themeMode)
+        assertFalse(defaults.hasSelectedLanguage)
+        assertEquals(3, defaults.libraryGridColumns)
+    }
+
+    @Test
+    fun appLanguages_allTwelveIncludeFlagsAndDistinctTranslations() {
+        assertEquals(12, AppLanguage.entries.size)
+        AppLanguage.entries.forEach { lang ->
+            assertTrue("Missing flag for ${lang.name}", lang.flag.isNotBlank())
+            assertTrue(lang.displayWithFlag.startsWith(lang.flag))
+            val strings = stringsForLanguage(lang)
+            assertTrue(strings.selectLanguageTitle.isNotBlank())
+            assertTrue(strings.continueWithLanguage.isNotBlank())
+            assertTrue(strings.navHome.isNotBlank())
+            assertTrue(strings.updatesHubTitle.isNotBlank())
+        }
+        assertEquals("Inicio", stringsForLanguage(AppLanguage.SPANISH).navHome)
+        assertEquals("Kumba", stringsForLanguage(AppLanguage.SHONA).navHome)
+    }
+
+    @Test
+    fun adminAnnouncement_validatesBootstrapAdminAndCategories() {
+        assertTrue(AnnouncementsRepository.isBootstrappedAdminUser("traxxiontech@gmail.com", true))
+        assertTrue(AnnouncementsRepository.isBootstrappedAdminUser("TRAXXIONTECH@gmail.com", true))
+        assertFalse(AnnouncementsRepository.isBootstrappedAdminUser("traxxiontech@gmail.com", false))
+        assertFalse(AnnouncementsRepository.isBootstrappedAdminUser("other@example.com", true))
+
+        val post = AdminAnnouncement(
+            id = "ann-1",
+            category = AnnouncementCategory.NEW_VERSION.code,
+            title = "SaveBox 2.0",
+            message = "Light Pearl UI & Updates Hub",
+            published = true,
+            versionName = "2.0.0"
+        )
+        assertEquals(AnnouncementCategory.NEW_VERSION, post.categoryEnum())
+        assertEquals(0L, post.effectiveTimestampMs())
     }
 
     @Test

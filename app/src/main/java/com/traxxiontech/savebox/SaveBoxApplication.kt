@@ -4,22 +4,37 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import com.google.android.gms.ads.MobileAds
+import com.traxxiontech.savebox.ui.components.AppOpenAdManager
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 @HiltAndroidApp
 class SaveBoxApplication : Application() {
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     companion object {
         const val CHANNEL_DOWNLOADS = "savebox_downloads"
         const val CHANNEL_PLAYBACK = "savebox_playback"
+        const val CHANNEL_UPDATES = "savebox_updates"
     }
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannels()
-        runCatching {
-            com.google.android.gms.ads.MobileAds.initialize(this) {
-                com.traxxiontech.savebox.ui.components.AppOpenAdManager.loadAd(this)
+        appScope.launch {
+            runCatching {
+                MobileAds.initialize(this@SaveBoxApplication) {
+                    Handler(Looper.getMainLooper()).post {
+                        AppOpenAdManager.loadAd(this@SaveBoxApplication)
+                    }
+                }
             }
         }
     }
@@ -41,7 +56,14 @@ class SaveBoxApplication : Application() {
             ).apply {
                 description = getString(R.string.playback_channel_desc)
             }
-            manager.createNotificationChannels(listOf(downloadChannel, playbackChannel))
+            val updatesChannel = NotificationChannel(
+                CHANNEL_UPDATES,
+                getString(R.string.updates_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = getString(R.string.updates_channel_desc)
+            }
+            manager.createNotificationChannels(listOf(downloadChannel, playbackChannel, updatesChannel))
         }
     }
 }

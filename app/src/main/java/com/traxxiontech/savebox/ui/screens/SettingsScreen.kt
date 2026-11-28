@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Delete
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -62,14 +64,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.traxxiontech.savebox.i18n.AppLanguage
+import com.traxxiontech.savebox.i18n.LocalAppStrings
 import com.traxxiontech.savebox.model.AppThemeMode
 import com.traxxiontech.savebox.model.AppThemePalette
 import com.traxxiontech.savebox.model.BackgroundColorBlendMode
@@ -77,7 +79,6 @@ import com.traxxiontech.savebox.model.RepeatPlaybackMode
 import com.traxxiontech.savebox.model.VisualizerStyle
 import com.traxxiontech.savebox.ui.components.FormatUtils
 import com.traxxiontech.savebox.ui.components.GlassCard
-import com.traxxiontech.savebox.ui.components.SaveBoxAdUnits
 import com.traxxiontech.savebox.ui.viewmodel.MainViewModel
 import java.io.File
 
@@ -85,10 +86,11 @@ import java.io.File
 fun SettingsScreen(
     viewModel: MainViewModel,
     onOpenInAppBrowser: (String) -> Unit = {},
-    onOpenPrivacyPolicy: () -> Unit = {}
+    onOpenPrivacyPolicy: () -> Unit = {},
+    onOpenUpdates: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val strings = LocalAppStrings.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val storageBreakdown by viewModel.storageBreakdown.collectAsStateWithLifecycle()
     val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
@@ -125,7 +127,7 @@ fun SettingsScreen(
         ) {
             item {
                 Text(
-                    text = "Settings & Studio",
+                    text = strings.settingsTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -137,7 +139,7 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Glassmorphism Themes & Appearance", style = MaterialTheme.typography.titleMedium)
+                        Text(strings.appearanceSection, style = MaterialTheme.typography.titleMedium)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text("Theme Mode", style = MaterialTheme.typography.labelLarge)
@@ -185,18 +187,19 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Language", style = MaterialTheme.typography.bodyMedium)
+                        Text(strings.languageSection, style = MaterialTheme.typography.bodyMedium)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
+                    val activeLanguage = AppLanguage.fromStored(settings.language)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf("English", "Shona", "Ndebele", "French", "Spanish").forEach { lang ->
+                        AppLanguage.entries.forEach { lang ->
                             FilterChip(
-                                selected = settings.language == lang,
-                                onClick = { viewModel.setLanguage(lang) },
-                                label = { Text(lang) }
+                                selected = activeLanguage == lang,
+                                onClick = { viewModel.setLanguage(lang.storedKey) },
+                                label = { Text(lang.displayWithFlag) }
                             )
                         }
                     }
@@ -210,7 +213,7 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Wallpaper, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Custom Background Image & Theme", style = MaterialTheme.typography.titleMedium)
+                        Text(strings.customBackgroundSection, style = MaterialTheme.typography.titleMedium)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -349,7 +352,7 @@ fun SettingsScreen(
             // Downloads & Notifications
             item {
                 GlassCard(cornerRadius = 22.dp, contentPadding = 16.dp) {
-                    Text("Downloads & Notifications", style = MaterialTheme.typography.titleMedium)
+                    Text(strings.downloadsSection, style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(8.dp))
                     SettingToggleRow(
                         title = "Download Notifications",
@@ -394,7 +397,7 @@ fun SettingsScreen(
             // Media Player & Playback Settings
             item {
                 GlassCard(cornerRadius = 22.dp, contentPadding = 16.dp) {
-                    Text("Media Playback Settings", style = MaterialTheme.typography.titleMedium)
+                    Text(strings.playbackSection, style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(8.dp))
                     SettingToggleRow(
                         title = "Auto Resume Playback",
@@ -480,7 +483,7 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Storage, Cache & Backup", style = MaterialTheme.typography.titleMedium)
+                        Text(strings.storageSection, style = MaterialTheme.typography.titleMedium)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     storageBreakdown.filter { it.fileCount > 0 }.forEach { folder ->
@@ -558,7 +561,7 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Privacy Policy & Responsible Use", style = MaterialTheme.typography.titleMedium)
+                        Text(strings.privacySection, style = MaterialTheme.typography.titleMedium)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -582,32 +585,46 @@ fun SettingsScreen(
                 }
             }
 
-            // AdMob & app-ads.txt Verification Card
+            // App Updates, Releases & Admin Broadcast Hub
             item {
-                GlassCard(cornerRadius = 22.dp, contentPadding = 16.dp) {
-                    Text("AdMob & app-ads.txt Verification", style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Publish the IAB Tech Lab authorization snippet at https://traxxiontech.com/app-ads.txt so AdMob crawlers verify SaveBox inventory within 24 hours.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = SaveBoxAdUnits.APP_ADS_TXT_LINE,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(SaveBoxAdUnits.APP_ADS_TXT_LINE))
-                            viewModel.showMessage("Copied app-ads.txt record to clipboard")
-                        },
+                GlassCard(
+                    cornerRadius = 22.dp,
+                    contentPadding = 16.dp,
+                    onClick = onOpenUpdates,
+                    modifier = Modifier.testTag("settings_updates_button")
+                ) {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Copy app-ads.txt Snippet")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.NotificationsActive,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = strings.updatesHubTitle,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "View new SaveBox versions, developer notices & Admin Console",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = strings.updatesHubTitle,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
@@ -618,7 +635,7 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("About Developer", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(strings.aboutDeveloper, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text("Vincent Ganiza • Traxxion Tech", style = MaterialTheme.typography.titleSmall)

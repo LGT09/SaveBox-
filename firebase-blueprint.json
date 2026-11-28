@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator grant record managed exclusively by existing verified administrators.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator"
+        },
+        "label": {
+          "type": "string",
+          "description": "Display label for the administrator"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": ["uid", "label", "createdAt", "updatedAt"]
+    },
+    "AdminAnnouncement": {
+      "title": "AdminAnnouncement",
+      "description": "Admin-published broadcast message, changelog update, or new app version release notice.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "description": "UID of the administrator who created this announcement"
+        },
+        "authorLabel": {
+          "type": "string",
+          "description": "Public publisher label (e.g., Traxxion Tech Admin)"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["MESSAGE", "UPDATE", "NEW_VERSION"],
+          "description": "Announcement category"
+        },
+        "title": {
+          "type": "string",
+          "description": "Announcement or release headline"
+        },
+        "message": {
+          "type": "string",
+          "description": "Announcement body or release summary"
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Whether the announcement is visible to authenticated users"
+        },
+        "versionName": {
+          "type": "string",
+          "description": "Optional app version name (e.g., 2.1.0)"
+        },
+        "versionCode": {
+          "type": "integer",
+          "description": "Optional app version code"
+        },
+        "changelog": {
+          "type": "string",
+          "description": "Optional detailed changelog notes"
+        },
+        "updateUrl": {
+          "type": "string",
+          "description": "Optional HTTPS download or Play Store update link"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "authorUid",
+        "authorLabel",
+        "category",
+        "title",
+        "message",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/AdminRecord"
+      },
+      "description": "Verified administrator allowlist documents keyed by UID."
+    },
+    "/app_announcements/{announcementId}": {
+      "schema": {
+        "$ref": "#/entities/AdminAnnouncement"
+      },
+      "description": "Admin-broadcast messages, changelogs, and new version update alerts."
+    }
+  }
+}

@@ -1,0 +1,135 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'traxxiontech@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // --- VALIDATION HELPERS ---
+    function isValidAdminRecord(data, adminUid) {
+      return data.uid is string &&
+             data.uid == adminUid &&
+             data.uid.size() >= 1 &&
+             data.uid.size() <= 128 &&
+             data.label is string &&
+             data.label.size() >= 1 &&
+             data.label.size() <= 80;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.authorUid is string &&
+             data.authorUid.size() >= 1 &&
+             data.authorUid.size() <= 128 &&
+             data.authorLabel is string &&
+             data.authorLabel.size() >= 1 &&
+             data.authorLabel.size() <= 80 &&
+             data.category in ['MESSAGE', 'UPDATE', 'NEW_VERSION'] &&
+             data.title is string &&
+             data.title.size() >= 2 &&
+             data.title.size() <= 140 &&
+             data.message is string &&
+             data.message.size() >= 2 &&
+             data.message.size() <= 2000 &&
+             data.published is bool &&
+             (!('versionName' in data) || (data.versionName is string && data.versionName.size() <= 40)) &&
+             (!('versionCode' in data) || (data.versionCode is int && data.versionCode >= 0 && data.versionCode <= 999999)) &&
+             (!('changelog' in data) || (data.changelog is string && data.changelog.size() <= 2000)) &&
+             (!('updateUrl' in data) || (data.updateUrl is string && data.updateUrl.size() <= 500));
+    }
+
+    // --- COLLECTIONS ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(adminUid) &&
+                       incoming().keys().hasAll(['uid', 'label', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'label', 'createdAt', 'updatedAt']) &&
+                       isValidAdminRecord(incoming(), adminUid) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+
+      allow update: if isAdmin() &&
+                       isValidId(adminUid) &&
+                       isValidAdminRecord(incoming(), adminUid) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['label', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    match /app_announcements/{announcementId} {
+      allow get: if isSignedIn() &&
+                    isValidId(announcementId) &&
+                    (existing().published == true || isAdmin());
+
+      allow list: if isSignedIn() &&
+                     (existing().published == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(announcementId) &&
+                       incoming().authorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['authorUid', 'authorLabel', 'category', 'title', 'message', 'published', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'authorUid', 'authorLabel', 'category', 'title', 'message',
+                         'published', 'versionName', 'versionCode', 'changelog', 'updateUrl',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+
+      allow update: if isAdmin() &&
+                       isValidId(announcementId) &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().authorUid == existing().authorUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'category', 'title', 'message', 'published',
+                         'versionName', 'versionCode', 'changelog', 'updateUrl', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+  }
+}

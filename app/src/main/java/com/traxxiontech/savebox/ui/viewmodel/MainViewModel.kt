@@ -286,9 +286,21 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun selectInitialLanguage(language: String) {
+        viewModelScope.launch {
+            settingsStore.selectInitialLanguage(language)
+        }
+    }
+
     fun acceptPrivacyPolicy() {
         viewModelScope.launch {
             settingsStore.acceptPrivacyPolicy()
+        }
+    }
+
+    fun setLastNotifiedAnnouncementMs(timestampMs: Long) {
+        viewModelScope.launch {
+            settingsStore.setLastNotifiedAnnouncementMs(timestampMs)
         }
     }
 
@@ -826,7 +838,7 @@ class MainViewModel @Inject constructor(
     fun setDefaultPlaybackSpeed(speed: Float) { viewModelScope.launch { settingsStore.setDefaultPlaybackSpeed(speed) } }
     fun setDefaultRepeatMode(mode: RepeatPlaybackMode) { viewModelScope.launch { settingsStore.setDefaultRepeatMode(mode) } }
     fun setDefaultSeekStepSec(seconds: Int) { viewModelScope.launch { settingsStore.setDefaultSeekStepSec(seconds) } }
-    fun setLibraryGridColumns(columns: Int) { viewModelScope.launch { settingsStore.setLibraryGridColumns(columns) } }
+    fun setLibraryGridColumns(columns: Int) { viewModelScope.launch { settingsStore.setLibraryGridColumns(columns.coerceIn(3, 6)) } }
     fun setLanguage(lang: String) { viewModelScope.launch { settingsStore.setLanguage(lang) } }
     fun setCustomSubfolder(folder: String) { viewModelScope.launch { settingsStore.setCustomSubfolder(folder) } }
 
