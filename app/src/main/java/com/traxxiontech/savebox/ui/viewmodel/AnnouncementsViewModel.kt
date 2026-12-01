@@ -46,19 +46,25 @@ class AnnouncementsViewModel(
     private val _isSubmitting = MutableStateFlow(false)
     val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
 
+    private val _refreshTrigger = MutableStateFlow(0)
+
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
-    val publishedState: StateFlow<AnnouncementsUiState> = repository.observePublishedAnnouncements()
-        .map<List<AdminAnnouncement>, AnnouncementsUiState> { AnnouncementsUiState.Success(it) }
-        .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val rootError = firestoreError ?: error
-            Log.w(TAG, "Error observing published announcements", rootError)
-            emit(AnnouncementsUiState.Error(rootError.message ?: "Failed to load updates"))
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val publishedState: StateFlow<AnnouncementsUiState> = _refreshTrigger
+        .flatMapLatest {
+            repository.observePublishedAnnouncements()
+                .map<List<AdminAnnouncement>, AnnouncementsUiState> { AnnouncementsUiState.Success(it) }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val rootError = firestoreError ?: error
+                    Log.w(TAG, "Error observing published announcements", rootError)
+                    emit(AnnouncementsUiState.Error(rootError.message ?: "Failed to load updates"))
+                }
         }
         .stateIn(
             scope = viewModelScope,
@@ -67,7 +73,7 @@ class AnnouncementsViewModel(
         )
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val adminFeedState: StateFlow<AnnouncementsUiState> = _isAdmin
+    val adminFeedState: StateFlow<AnnouncementsUiState> = kotlinx.coroutines.flow.combine(_isAdmin, _refreshTrigger) { admin, _ -> admin }
         .flatMapLatest { admin ->
             if (!admin) {
                 flowOf<AnnouncementsUiState>(AnnouncementsUiState.Success(emptyList()))
@@ -96,6 +102,10 @@ class AnnouncementsViewModel(
             val verifiedAdmin = repository.checkIsAdmin(currentUserId, userEmail, emailVerified)
             _isAdmin.value = verifiedAdmin
         }
+    }
+
+    fun refresh() {
+        _refreshTrigger.value++
     }
 
     fun consumeStatusBanner() {

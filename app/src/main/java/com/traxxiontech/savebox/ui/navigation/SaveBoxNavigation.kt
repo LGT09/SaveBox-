@@ -78,7 +78,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.google.firebase.Firebase
-import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.traxxiontech.savebox.data.local.DownloadEntity
@@ -124,6 +123,7 @@ import com.traxxiontech.savebox.ui.screens.UpdatesAndAdminScreen
 import com.traxxiontech.savebox.ui.screens.VaultStatsScreen
 import com.traxxiontech.savebox.ui.screens.VideoPlayerScreen
 import com.traxxiontech.savebox.ui.screens.attemptSilentGoogleSignIn
+import com.traxxiontech.savebox.ui.screens.ensureFirebaseInitialized
 import com.traxxiontech.savebox.ui.theme.LocalSaveBoxGlassTokens
 import com.traxxiontech.savebox.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.CancellationException
@@ -261,8 +261,8 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
     val audioState by viewModel.audioPlayerState.collectAsStateWithLifecycle()
     val showRewardedAdDialog by viewModel.showRewardedAdDialog.collectAsStateWithLifecycle()
 
-    val firebaseConfigured = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
-    var currentAuthUser by remember {
+    val firebaseConfigured = remember(context) { ensureFirebaseInitialized(context) }
+    var currentAuthUser by remember(firebaseConfigured) {
         mutableStateOf(if (firebaseConfigured) Firebase.auth.currentUser else null)
     }
     DisposableEffect(firebaseConfigured) {

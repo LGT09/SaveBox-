@@ -69,8 +69,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.text.style.TextAlign
 import com.google.firebase.Firebase
-import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -97,17 +101,19 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-private fun rememberFirebaseUser(): FirebaseUser? {
+private fun rememberFirebaseUserState(): MutableState<FirebaseUser?> {
     val context = LocalContext.current
-    val firebaseConfigured = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
-    var user by remember { mutableStateOf(if (firebaseConfigured) Firebase.auth.currentUser else null) }
+    val firebaseConfigured = remember(context) { ensureFirebaseInitialized(context) }
+    val userState = remember(firebaseConfigured) {
+        mutableStateOf(if (firebaseConfigured) Firebase.auth.currentUser else null)
+    }
     DisposableEffect(firebaseConfigured) {
         if (!firebaseConfigured) return@DisposableEffect onDispose {}
-        val listener = FirebaseAuth.AuthStateListener { auth -> user = auth.currentUser }
+        val listener = FirebaseAuth.AuthStateListener { auth -> userState.value = auth.currentUser }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
-    return user
+    return userState
 }
 
 @Composable
@@ -189,12 +195,14 @@ private fun AdminTopHeader(
 private fun AdminRestrictedGateCard(
     user: FirebaseUser?,
     onAuthSuccess: () -> Unit,
+    onSignedOut: () -> Unit,
     onNotifyUserMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var signingIn by remember { mutableStateOf(false) }
+    var inlineStatus by remember { mutableStateOf<String?>(null) }
 
     LiquidGlassCard(cornerRadius = 24.dp, contentPadding = 22.dp) {
         Column(
@@ -211,7 +219,8 @@ private fun AdminRestrictedGateCard(
             Text(
                 text = "Traxxion Admin Console",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -221,26 +230,62 @@ private fun AdminRestrictedGateCard(
                     "Signed in as ${user.email ?: "Unknown"}. Admin tools are strictly locked to verified ${AnnouncementsRepository.BOOTSTRAP_ADMIN_EMAIL}."
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
+
+            inlineStatus?.let { msg ->
+                Spacer(modifier = Modifier.height(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
             if (user == null) {
-                Spacer(modifier = Modifier.height(16.dp))
                 Button(
                     onClick = {
                         signingIn = true
+                        inlineStatus = null
                         launchInteractiveGoogleSignIn(
                             context = context,
                             credentialManager = credentialManager,
                             scope = scope,
                             onSuccess = {
                                 signingIn = false
+                                inlineStatus = null
                                 onAuthSuccess()
                             },
                             onError = { err ->
                                 signingIn = false
+                                inlineStatus = err
                                 onNotifyUserMessage(err)
                             },
-                            onCancelled = { signingIn = false }
+                            onCancelled = { msg ->
+                                signingIn = false
+                                inlineStatus = msg
+                            }
                         )
                     },
                     enabled = !signingIn,
@@ -248,6 +293,21 @@ private fun AdminRestrictedGateCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (signingIn) "Signing in..." else "Sign in with Google")
+                }
+            } else {
+                OutlinedButton(
+                    onClick = {
+                        signOutGoogleAccount(credentialManager, scope) {
+                            onSignedOut()
+                            onNotifyUserMessage("Signed out. You can now sign in with another Google account.")
+                        }
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Sign Out & Switch Account")
                 }
             }
         }
@@ -262,7 +322,9 @@ fun AdminConsoleHubScreen(
     onOpenPopAds: () -> Unit,
     onNotifyUserMessage: (String) -> Unit
 ) {
-    val currentUser = rememberFirebaseUser()
+    val context = LocalContext.current
+    val userState = rememberFirebaseUserState()
+    val currentUser = userState.value
     val isBootstrappedAdmin = currentUser != null &&
         AnnouncementsRepository.isBootstrappedAdminUser(currentUser.email, currentUser.isEmailVerified)
 
@@ -288,7 +350,12 @@ fun AdminConsoleHubScreen(
                 item {
                     AdminRestrictedGateCard(
                         user = currentUser,
-                        onAuthSuccess = {},
+                        onAuthSuccess = {
+                            if (ensureFirebaseInitialized(context)) {
+                                userState.value = Firebase.auth.currentUser
+                            }
+                        },
+                        onSignedOut = { userState.value = null },
                         onNotifyUserMessage = onNotifyUserMessage
                     )
                 }
@@ -405,7 +472,9 @@ fun AdminAnalyticsScreen(
     onBack: () -> Unit,
     onNotifyUserMessage: (String) -> Unit
 ) {
-    val currentUser = rememberFirebaseUser()
+    val context = LocalContext.current
+    val userState = rememberFirebaseUserState()
+    val currentUser = userState.value
     val isAllowed = currentUser != null &&
         AnnouncementsRepository.isBootstrappedAdminUser(currentUser.email, currentUser.isEmailVerified)
 
@@ -426,7 +495,12 @@ fun AdminAnalyticsScreen(
             if (currentUser == null || !isAllowed) {
                 AdminRestrictedGateCard(
                     user = currentUser,
-                    onAuthSuccess = {},
+                    onAuthSuccess = {
+                        if (ensureFirebaseInitialized(context)) {
+                            userState.value = Firebase.auth.currentUser
+                        }
+                    },
+                    onSignedOut = { userState.value = null },
                     onNotifyUserMessage = onNotifyUserMessage
                 )
             } else {
@@ -451,11 +525,18 @@ fun AdminAnalyticsScreen(
 
                         is AnalyticsUiState.Error -> {
                             LiquidGlassCard(cornerRadius = 20.dp, contentPadding = 18.dp) {
-                                Text(
-                                    text = ui.message,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        text = ui.message,
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    OutlinedButton(onClick = { adminVm.refresh() }, shape = RoundedCornerShape(12.dp)) {
+                                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Retry")
+                                    }
+                                }
                             }
                         }
 
@@ -632,7 +713,8 @@ fun AdminBroadcastScreen(
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
-    val currentUser = rememberFirebaseUser()
+    val userState = rememberFirebaseUserState()
+    val currentUser = userState.value
     val isAllowed = currentUser != null &&
         AnnouncementsRepository.isBootstrappedAdminUser(currentUser.email, currentUser.isEmailVerified)
 
@@ -653,7 +735,12 @@ fun AdminBroadcastScreen(
             if (currentUser == null || !isAllowed) {
                 AdminRestrictedGateCard(
                     user = currentUser,
-                    onAuthSuccess = {},
+                    onAuthSuccess = {
+                        if (ensureFirebaseInitialized(context)) {
+                            userState.value = Firebase.auth.currentUser
+                        }
+                    },
+                    onSignedOut = { userState.value = null },
                     onNotifyUserMessage = onNotifyUserMessage
                 )
             } else {
@@ -864,7 +951,9 @@ fun AdminPopAdsScreen(
     onOpenUrl: (String) -> Unit,
     onNotifyUserMessage: (String) -> Unit
 ) {
-    val currentUser = rememberFirebaseUser()
+    val context = LocalContext.current
+    val userState = rememberFirebaseUserState()
+    val currentUser = userState.value
     val isAllowed = currentUser != null &&
         AnnouncementsRepository.isBootstrappedAdminUser(currentUser.email, currentUser.isEmailVerified)
 
@@ -885,7 +974,12 @@ fun AdminPopAdsScreen(
             if (currentUser == null || !isAllowed) {
                 AdminRestrictedGateCard(
                     user = currentUser,
-                    onAuthSuccess = {},
+                    onAuthSuccess = {
+                        if (ensureFirebaseInitialized(context)) {
+                            userState.value = Firebase.auth.currentUser
+                        }
+                    },
+                    onSignedOut = { userState.value = null },
                     onNotifyUserMessage = onNotifyUserMessage
                 )
             } else {

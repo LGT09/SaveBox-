@@ -475,4 +475,20 @@ class SaveBoxFeaturesRobolectricTest {
             songFile.delete()
         }
     }
+
+    @Test
+    fun updatesAndAdminScreen_rendersAuthGateAndSignInButton() {
+        composeRule.setContent {
+            SaveBoxTheme {
+                com.traxxiontech.savebox.ui.screens.UpdatesAndAdminScreen(
+                    onBack = {},
+                    onOpenUrl = {},
+                    onNotifyUserMessage = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("updates_auth_gate_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("google_sign_in_button").assertIsDisplayed()
+    }
 }

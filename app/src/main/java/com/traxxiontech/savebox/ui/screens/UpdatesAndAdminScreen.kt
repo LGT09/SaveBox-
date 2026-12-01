@@ -2,6 +2,7 @@ package com.traxxiontech.savebox.ui.screens
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -27,10 +30,12 @@ import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -56,12 +61,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -95,15 +105,21 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
-private fun ensureFirebaseInitialized(context: Context): Boolean {
+internal fun ensureFirebaseInitialized(context: Context): Boolean {
     if (FirebaseApp.getApps(context).isNotEmpty()) return true
     return runCatching { FirebaseApp.initializeApp(context.applicationContext) != null }.getOrDefault(false)
 }
 
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 private fun resolveDefaultWebClientId(context: Context): String? {
-    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-    if (resId == 0) return null
-    return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+    return runCatching { context.getString(R.string.default_web_client_id) }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }
 }
 
 fun attemptSilentGoogleSignIn(
@@ -126,6 +142,7 @@ fun attemptSilentGoogleSignIn(
         onUnauthenticated()
         return
     }
+    val credentialContext = context.findActivity() ?: context
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
         .setServerClientId(clientId)
@@ -136,7 +153,7 @@ fun attemptSilentGoogleSignIn(
         .build()
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(context, request).credential
+            val cred = credentialManager.getCredential(credentialContext, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -144,7 +161,8 @@ fun attemptSilentGoogleSignIn(
             } else {
                 onUnauthenticated()
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.d("Auth", "Silent Google Sign-In skipped: ${e.javaClass.simpleName}: ${e.message}")
             onUnauthenticated()
         }
     }
@@ -156,10 +174,10 @@ fun launchInteractiveGoogleSignIn(
     scope: CoroutineScope,
     onSuccess: () -> Unit,
     onError: (String) -> Unit,
-    onCancelled: () -> Unit
+    onCancelled: (String) -> Unit
 ) {
     if (!ensureFirebaseInitialized(context)) {
-        onError("Firebase is not configured in this APK. Commit app/google-services.json or set GOOGLE_SERVICES_JSON_BASE64 in GitHub Secrets and rebuild.")
+        onError("Firebase is not initialized in this APK. Verify app/google-services.json and rebuild.")
         return
     }
     val clientId = resolveDefaultWebClientId(context)
@@ -167,9 +185,9 @@ fun launchInteractiveGoogleSignIn(
         onError("Google Sign-In OAuth client (default_web_client_id) is missing from app/google-services.json.")
         return
     }
-    val activity = context as? Activity
+    val activity = context.findActivity()
     if (activity == null) {
-        onError("Google Sign-In requires an active screen")
+        onError("Google Sign-In requires an active screen window.")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -184,14 +202,28 @@ fun launchInteractiveGoogleSignIn(
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onSuccess()
             } else {
-                onError("Unexpected credential type returned")
+                onError("Unexpected credential type returned by Google Sign-In.")
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
-            onCancelled()
+            onCancelled(
+                "Sign-in was cancelled or dismissed by Google Play Services. If the account sheet closed immediately, confirm a Google account is signed in on this device and the APK signing SHA-1 is registered in Firebase Console."
+            )
+        } catch (e: NoCredentialException) {
+            Log.w("Auth", "No Google credentials available: ${e.message}", e)
+            onError("No Google account credentials available on this device. Add a Google account in device Settings and enable Google Play Services.")
+        } catch (e: GetCredentialProviderConfigurationException) {
+            Log.e("Auth", "Credential provider misconfigured", e)
+            onError("Google Sign-In provider configuration error. Update Google Play Services and verify Firebase OAuth setup.")
+        } catch (e: GetCredentialUnsupportedException) {
+            Log.e("Auth", "Credential Manager unsupported", e)
+            onError("Google Credential Manager is unsupported on this device. Update Google Play Services to sign in.")
+        } catch (e: GetCredentialException) {
+            Log.e("Auth", "Credential Manager error (${e.type})", e)
+            onError(e.localizedMessage ?: "Google Sign-In failed (${e.type}).")
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onError(e.localizedMessage ?: "Google Sign-In failed")
+            onError(e.localizedMessage ?: "Google Sign-In failed (${e.javaClass.simpleName}).")
         }
     }
 }
@@ -230,8 +262,8 @@ fun UpdatesAndAdminScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    val firebaseConfigured = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
-    var currentUser by remember {
+    val firebaseConfigured = remember(context) { ensureFirebaseInitialized(context) }
+    var currentUser by remember(firebaseConfigured) {
         mutableStateOf(if (firebaseConfigured) Firebase.auth.currentUser else null)
     }
     DisposableEffect(firebaseConfigured) {
@@ -281,6 +313,7 @@ fun UpdatesAndAdminScreen(
                     OutlinedButton(
                         onClick = {
                             signOutGoogleAccount(credentialManager, scope) {
+                                currentUser = null
                                 onNotifyUserMessage("Signed out of SaveBox Updates")
                             }
                         },
@@ -296,10 +329,22 @@ fun UpdatesAndAdminScreen(
 
             val user = currentUser
             if (user == null) {
-                UpdatesAuthGateCard(
-                    onAuthSuccess = { currentUser = Firebase.auth.currentUser },
-                    onAuthError = onNotifyUserMessage
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 32.dp)
+                ) {
+                    UpdatesAuthGateCard(
+                        firebaseConfigured = firebaseConfigured,
+                        onAuthSuccess = {
+                            if (ensureFirebaseInitialized(context)) {
+                                currentUser = Firebase.auth.currentUser
+                            }
+                        },
+                        onAuthError = onNotifyUserMessage
+                    )
+                }
             } else {
                 key(user.uid) {
                     val announcementsVm: AnnouncementsViewModel = viewModel(
@@ -309,6 +354,7 @@ fun UpdatesAndAdminScreen(
                                 val app = checkNotNull(this[APPLICATION_KEY]) {
                                     "APPLICATION_KEY missing from CreationExtras"
                                 }
+                                ensureFirebaseInitialized(app)
                                 val dbId = app.getString(R.string.firestore_database_id)
                                 val db = FirebaseFirestore.getInstance(dbId)
                                 val repo = AnnouncementsRepository(db)
@@ -340,6 +386,7 @@ fun UpdatesAndAdminScreen(
 
 @Composable
 private fun UpdatesAuthGateCard(
+    firebaseConfigured: Boolean,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit
 ) {
@@ -348,11 +395,22 @@ private fun UpdatesAuthGateCard(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
+    var inlineStatus by remember {
+        mutableStateOf(
+            if (!firebaseConfigured) {
+                "Firebase configuration is missing from this APK. Ensure app/google-services.json is present."
+            } else {
+                null
+            }
+        )
+    }
 
     LiquidGlassCard(
         cornerRadius = 24.dp,
         contentPadding = 22.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("updates_auth_gate_card")
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -368,31 +426,70 @@ private fun UpdatesAuthGateCard(
             Text(
                 text = strings.updatesHubTitle,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = strings.signInGooglePrompt,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
+
+            inlineStatus?.let { statusMsg ->
+                Spacer(modifier = Modifier.height(14.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("updates_auth_status_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = statusMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(18.dp))
             Button(
                 onClick = {
                     isLoading = true
+                    inlineStatus = null
                     launchInteractiveGoogleSignIn(
                         context = context,
                         credentialManager = credentialManager,
                         scope = scope,
                         onSuccess = {
                             isLoading = false
+                            inlineStatus = null
                             onAuthSuccess()
                         },
                         onError = { msg ->
                             isLoading = false
+                            inlineStatus = msg
                             onAuthError(msg)
                         },
-                        onCancelled = { isLoading = false }
+                        onCancelled = { msg ->
+                            isLoading = false
+                            inlineStatus = msg
+                        }
                     )
                 },
                 enabled = !isLoading,
@@ -440,7 +537,9 @@ private fun AuthenticatedUpdatesFeedContent(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("authenticated_updates_feed"),
         contentPadding = PaddingValues(bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -464,7 +563,24 @@ private fun AuthenticatedUpdatesFeedContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    MediaSourceBadgeChip(label = if (isAdmin) "Admin" else "Live Sync")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        MediaSourceBadgeChip(label = if (isAdmin) "Admin" else "Live Sync")
+                        IconButton(
+                            onClick = { viewModel.refresh() },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("updates_refresh_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "Refresh Updates",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
 
                 if (isAdmin) {
@@ -536,12 +652,23 @@ private fun AuthenticatedUpdatesFeedContent(
 
             is AnnouncementsUiState.Error -> {
                 item {
-                    LiquidGlassCard(cornerRadius = 20.dp, contentPadding = 16.dp) {
-                        Text(
-                            text = activeState.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
+                    LiquidGlassCard(cornerRadius = 20.dp, contentPadding = 18.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = activeState.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            OutlinedButton(
+                                onClick = { viewModel.refresh() },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.testTag("updates_retry_button")
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Retry Sync")
+                            }
+                        }
                     }
                 }
             }
@@ -549,12 +676,39 @@ private fun AuthenticatedUpdatesFeedContent(
             is AnnouncementsUiState.Success -> {
                 if (activeState.items.isEmpty()) {
                     item {
-                        LiquidGlassCard(cornerRadius = 20.dp, contentPadding = 24.dp) {
-                            Text(
-                                text = strings.noUpdatesYet,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        LiquidGlassCard(cornerRadius = 20.dp, contentPadding = 22.dp) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(34.dp)
+                                )
+                                Text(
+                                    text = strings.noUpdatesYet,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "You are connected. Official SaveBox announcements, changelogs, and version alerts will appear here in real time.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                OutlinedButton(
+                                    onClick = { viewModel.refresh() },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Check Again")
+                                }
+                            }
                         }
                     }
                 } else {

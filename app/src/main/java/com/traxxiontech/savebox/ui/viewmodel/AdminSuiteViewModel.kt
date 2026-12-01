@@ -55,11 +55,13 @@ class AdminSuiteViewModel(
     private val _isSubmitting = MutableStateFlow(false)
     val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
 
+    private val _refreshTrigger = MutableStateFlow(0)
+
     private val _statusBanner = MutableStateFlow<String?>(null)
     val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val analyticsState: StateFlow<AnalyticsUiState> = _isAdmin
+    val analyticsState: StateFlow<AnalyticsUiState> = kotlinx.coroutines.flow.combine(_isAdmin, _refreshTrigger) { admin, _ -> admin }
         .flatMapLatest { admin ->
             if (!admin) {
                 flowOf<AnalyticsUiState>(
@@ -86,7 +88,7 @@ class AdminSuiteViewModel(
         )
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val adminPopAdsState: StateFlow<PopAdsUiState> = _isAdmin
+    val adminPopAdsState: StateFlow<PopAdsUiState> = kotlinx.coroutines.flow.combine(_isAdmin, _refreshTrigger) { admin, _ -> admin }
         .flatMapLatest { admin ->
             if (!admin) {
                 flowOf<PopAdsUiState>(PopAdsUiState.Success(emptyList()))
@@ -114,6 +116,10 @@ class AdminSuiteViewModel(
         viewModelScope.launch {
             _isAdmin.value = announcementsRepo.checkIsAdmin(currentUserId, userEmail, emailVerified)
         }
+    }
+
+    fun refresh() {
+        _refreshTrigger.value++
     }
 
     fun consumeStatusBanner() {
