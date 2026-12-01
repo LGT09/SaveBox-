@@ -78,6 +78,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.traxxiontech.savebox.data.local.DownloadEntity
@@ -260,8 +261,12 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
     val audioState by viewModel.audioPlayerState.collectAsStateWithLifecycle()
     val showRewardedAdDialog by viewModel.showRewardedAdDialog.collectAsStateWithLifecycle()
 
-    var currentAuthUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    DisposableEffect(Unit) {
+    val firebaseConfigured = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
+    var currentAuthUser by remember {
+        mutableStateOf(if (firebaseConfigured) Firebase.auth.currentUser else null)
+    }
+    DisposableEffect(firebaseConfigured) {
+        if (!firebaseConfigured) return@DisposableEffect onDispose {}
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentAuthUser = auth.currentUser
         }
@@ -293,8 +298,12 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
     val notificationsEnabledLatest by rememberUpdatedState(settings.notificationsEnabled)
     val lastNotifiedMsLatest by rememberUpdatedState(settings.lastNotifiedAnnouncementMs)
     val lastDismissedPopAdMsLatest by rememberUpdatedState(settings.lastDismissedPopAdMs)
-    val announcementsRepo = remember(context) { AnnouncementsRepository(context) }
-    val adminTelemetryRepo = remember(context) { AdminTelemetryRepository(context) }
+    val announcementsRepo = remember(context, firebaseConfigured) {
+        if (firebaseConfigured) runCatching { AnnouncementsRepository(context) }.getOrNull() else null
+    }
+    val adminTelemetryRepo = remember(context, firebaseConfigured) {
+        if (firebaseConfigured) runCatching { AdminTelemetryRepository(context) }.getOrNull() else null
+    }
     val appVersionLabel = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -347,9 +356,10 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
         settings.localSessionsCount,
         settings.localTimeInAppMs / 30_000L
     ) {
+        val repo = adminTelemetryRepo ?: return@LaunchedEffect
         if (currentAuthUser == null) return@LaunchedEffect
         runCatching {
-            adminTelemetryRepo.syncOwnMetrics(
+            repo.syncOwnMetrics(
                 localDownloadsCount = settings.localDownloadsCount,
                 localTimeInAppMs = settings.localTimeInAppMs,
                 localSessionsCount = settings.localSessionsCount,
@@ -360,9 +370,10 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
 
     // Observe admin announcements / version notifications
     LaunchedEffect(currentAuthUser?.uid) {
+        val repo = announcementsRepo ?: return@LaunchedEffect
         if (currentAuthUser == null) return@LaunchedEffect
         try {
-            announcementsRepo.observePublishedAnnouncements().collect { list ->
+            repo.observePublishedAnnouncements().collect { list ->
                 val latest = list.firstOrNull { it.published } ?: return@collect
                 val ts = latest.effectiveTimestampMs()
                 if (ts > 0L && ts > lastNotifiedMsLatest) {
@@ -384,12 +395,13 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
     var lastShownOfferId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(currentAuthUser?.uid) {
-        if (currentAuthUser == null) {
+        val repo = adminTelemetryRepo
+        if (repo == null || currentAuthUser == null) {
             activePopOffer = null
             return@LaunchedEffect
         }
         try {
-            adminTelemetryRepo.observeActivePopAds().collect { offers ->
+            repo.observeActivePopAds().collect { offers ->
                 val latest = offers.firstOrNull { it.active } ?: return@collect
                 val ts = latest.effectiveTimestampMs()
                 val shouldShow = (ts > 0L && ts > lastDismissedPopAdMsLatest) ||

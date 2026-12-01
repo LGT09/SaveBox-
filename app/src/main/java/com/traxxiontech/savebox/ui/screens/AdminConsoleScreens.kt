@@ -70,6 +70,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -97,8 +98,11 @@ import java.util.Date
 
 @Composable
 private fun rememberFirebaseUser(): FirebaseUser? {
-    var user by remember { mutableStateOf(Firebase.auth.currentUser) }
-    DisposableEffect(Unit) {
+    val context = LocalContext.current
+    val firebaseConfigured = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
+    var user by remember { mutableStateOf(if (firebaseConfigured) Firebase.auth.currentUser else null) }
+    DisposableEffect(firebaseConfigured) {
+        if (!firebaseConfigured) return@DisposableEffect onDispose {}
         val listener = FirebaseAuth.AuthStateListener { auth -> user = auth.currentUser }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
