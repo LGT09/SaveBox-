@@ -95,6 +95,11 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
+private fun ensureFirebaseInitialized(context: Context): Boolean {
+    if (FirebaseApp.getApps(context).isNotEmpty()) return true
+    return runCatching { FirebaseApp.initializeApp(context.applicationContext) != null }.getOrDefault(false)
+}
+
 private fun resolveDefaultWebClientId(context: Context): String? {
     val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
     if (resId == 0) return null
@@ -108,7 +113,7 @@ fun attemptSilentGoogleSignIn(
     onSignedIn: () -> Unit = {},
     onUnauthenticated: () -> Unit = {}
 ) {
-    if (FirebaseApp.getApps(context).isEmpty()) {
+    if (!ensureFirebaseInitialized(context)) {
         onUnauthenticated()
         return
     }
@@ -153,13 +158,13 @@ fun launchInteractiveGoogleSignIn(
     onError: (String) -> Unit,
     onCancelled: () -> Unit
 ) {
-    if (FirebaseApp.getApps(context).isEmpty()) {
-        onError("Firebase is not configured in this build (missing google-services.json)")
+    if (!ensureFirebaseInitialized(context)) {
+        onError("Firebase is not configured in this APK. Commit app/google-services.json or set GOOGLE_SERVICES_JSON_BASE64 in GitHub Secrets and rebuild.")
         return
     }
     val clientId = resolveDefaultWebClientId(context)
     if (clientId == null) {
-        onError("Google Sign-In configuration missing: default_web_client_id not found")
+        onError("Google Sign-In OAuth client (default_web_client_id) is missing from app/google-services.json.")
         return
     }
     val activity = context as? Activity
