@@ -53,7 +53,11 @@ data class UserSettings(
     val extractedSecondaryArgb: Long? = null,
     val extractedSurfaceArgb: Long? = null,
     val extractedBackgroundArgb: Long? = null,
-    val lastNotifiedAnnouncementMs: Long = 0L
+    val lastNotifiedAnnouncementMs: Long = 0L,
+    val lastDismissedPopAdMs: Long = 0L,
+    val localDownloadsCount: Int = 0,
+    val localTimeInAppMs: Long = 0L,
+    val localSessionsCount: Int = 0
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -94,6 +98,10 @@ class SettingsDataStore(private val context: Context) {
         val EXTRACTED_SURFACE_ARGB = longPreferencesKey("extracted_surface_argb")
         val EXTRACTED_BACKGROUND_ARGB = longPreferencesKey("extracted_background_argb")
         val LAST_NOTIFIED_ANNOUNCEMENT_MS = longPreferencesKey("last_notified_announcement_ms")
+        val LAST_DISMISSED_POP_AD_MS = longPreferencesKey("last_dismissed_pop_ad_ms")
+        val LOCAL_DOWNLOADS_COUNT = intPreferencesKey("local_downloads_count")
+        val LOCAL_TIME_IN_APP_MS = longPreferencesKey("local_time_in_app_ms")
+        val LOCAL_SESSIONS_COUNT = intPreferencesKey("local_sessions_count")
     }
 
     val settingsFlow: Flow<UserSettings> = context.saveBoxDataStore.data.map { prefs ->
@@ -139,7 +147,11 @@ class SettingsDataStore(private val context: Context) {
             extractedSecondaryArgb = prefs[Keys.EXTRACTED_SECONDARY_ARGB],
             extractedSurfaceArgb = prefs[Keys.EXTRACTED_SURFACE_ARGB],
             extractedBackgroundArgb = prefs[Keys.EXTRACTED_BACKGROUND_ARGB],
-            lastNotifiedAnnouncementMs = prefs[Keys.LAST_NOTIFIED_ANNOUNCEMENT_MS] ?: 0L
+            lastNotifiedAnnouncementMs = prefs[Keys.LAST_NOTIFIED_ANNOUNCEMENT_MS] ?: 0L,
+            lastDismissedPopAdMs = prefs[Keys.LAST_DISMISSED_POP_AD_MS] ?: 0L,
+            localDownloadsCount = prefs[Keys.LOCAL_DOWNLOADS_COUNT] ?: 0,
+            localTimeInAppMs = prefs[Keys.LOCAL_TIME_IN_APP_MS] ?: 0L,
+            localSessionsCount = prefs[Keys.LOCAL_SESSIONS_COUNT] ?: 0
         )
     }
 
@@ -223,6 +235,29 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setLastNotifiedAnnouncementMs(timestampMs: Long) {
         context.saveBoxDataStore.edit { it[Keys.LAST_NOTIFIED_ANNOUNCEMENT_MS] = timestampMs }
+    }
+
+    suspend fun setLastDismissedPopAdMs(timestampMs: Long) {
+        context.saveBoxDataStore.edit { it[Keys.LAST_DISMISSED_POP_AD_MS] = timestampMs }
+    }
+
+    suspend fun incrementDownloadTelemetry() {
+        context.saveBoxDataStore.edit { prefs ->
+            prefs[Keys.LOCAL_DOWNLOADS_COUNT] = (prefs[Keys.LOCAL_DOWNLOADS_COUNT] ?: 0) + 1
+        }
+    }
+
+    suspend fun addTimeInAppMs(deltaMs: Long) {
+        if (deltaMs <= 0L) return
+        context.saveBoxDataStore.edit { prefs ->
+            prefs[Keys.LOCAL_TIME_IN_APP_MS] = (prefs[Keys.LOCAL_TIME_IN_APP_MS] ?: 0L) + deltaMs
+        }
+    }
+
+    suspend fun incrementSessionsCount() {
+        context.saveBoxDataStore.edit { prefs ->
+            prefs[Keys.LOCAL_SESSIONS_COUNT] = (prefs[Keys.LOCAL_SESSIONS_COUNT] ?: 0) + 1
+        }
     }
 
     suspend fun setCustomSubfolder(folder: String) {

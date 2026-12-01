@@ -17,13 +17,17 @@ import com.traxxiontech.savebox.data.local.SaveBoxDatabase
 import com.traxxiontech.savebox.data.local.SettingsDataStore
 import com.traxxiontech.savebox.data.local.UserSettings
 import com.traxxiontech.savebox.data.remote.AdminAnnouncement
+import com.traxxiontech.savebox.data.remote.AdminTelemetryRepository
 import com.traxxiontech.savebox.data.remote.AnnouncementCategory
 import com.traxxiontech.savebox.data.remote.AnnouncementsRepository
+import com.traxxiontech.savebox.data.remote.PopOfferAccent
+import com.traxxiontech.savebox.data.remote.PopOfferAd
 import com.traxxiontech.savebox.i18n.AppLanguage
 import com.traxxiontech.savebox.i18n.stringsForLanguage
 import com.traxxiontech.savebox.model.AppThemeMode
 import com.traxxiontech.savebox.model.BackgroundColorBlendMode
 import com.traxxiontech.savebox.model.RepeatPlaybackMode
+import com.traxxiontech.savebox.ui.components.CustomPopOfferDialog
 import com.traxxiontech.savebox.ui.components.RewardedDownloadPassDialog
 import com.traxxiontech.savebox.ui.components.SaveBoxAdUnits
 import com.traxxiontech.savebox.ui.components.ThumbnailDownloadProgressOverlay
@@ -179,7 +183,7 @@ class SaveBoxFeaturesRobolectricTest {
     }
 
     @Test
-    fun rewardedDownloadPassDialog_displaysTimeGrantPrompt() {
+    fun rewardedDownloadPassDialog_displaysTenMinutePassPrompt() {
         composeRule.setContent {
             SaveBoxTheme {
                 RewardedDownloadPassDialog(
@@ -191,6 +195,9 @@ class SaveBoxFeaturesRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("rewarded_download_pass_dialog").assertIsDisplayed()
         composeRule.onNodeWithText("Sponsored Download Pass").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "View this brief sponsored slot to unlock 10 minutes of unlimited media downloads."
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -292,5 +299,54 @@ class SaveBoxFeaturesRobolectricTest {
         assertEquals("No Repeat", RepeatPlaybackMode.OFF.label)
         assertEquals("Repeat ×1", RepeatPlaybackMode.REPEAT_ONE.label)
         assertEquals("Auto Repeat", RepeatPlaybackMode.REPEAT_ALL.label)
+    }
+
+    @Test
+    fun customPopOfferDialog_displaysAdminOfferAndPromoCode() {
+        val offer = PopOfferAd(
+            id = "offer-1",
+            badgeText = "FLASH SALE",
+            title = "Weekend VIP Pass",
+            body = "Get SaveBox Pro themes and priority links.",
+            promoCode = "SAVE2026",
+            ctaLabel = "Claim Offer",
+            accentStyle = PopOfferAccent.EMERALD.code,
+            active = true
+        )
+        composeRule.setContent {
+            SaveBoxTheme {
+                CustomPopOfferDialog(
+                    offer = offer,
+                    onDismiss = {},
+                    onActionClick = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("custom_pop_offer_dialog").assertIsDisplayed()
+        composeRule.onNodeWithText("FLASH SALE").assertIsDisplayed()
+        composeRule.onNodeWithText("Weekend VIP Pass").assertIsDisplayed()
+        composeRule.onNodeWithText("Code: SAVE2026").assertIsDisplayed()
+        composeRule.onNodeWithText("Claim Offer").assertIsDisplayed()
+    }
+
+    @Test
+    fun adminTelemetry_formatsDurationsAndTracksLocalMetrics() = runBlocking {
+        assertEquals("0m", AdminTelemetryRepository.formatDurationHuman(0L))
+        assertEquals("45s", AdminTelemetryRepository.formatDurationHuman(45_000L))
+        assertEquals("10m 5s", AdminTelemetryRepository.formatDurationHuman(605_000L))
+        assertEquals("2h 5m", AdminTelemetryRepository.formatDurationHuman(7_500_000L))
+
+        val store = SettingsDataStore(context)
+        store.incrementDownloadTelemetry()
+        store.incrementSessionsCount()
+        store.addTimeInAppMs(125_000L)
+        store.setLastDismissedPopAdMs(987654321L)
+
+        val settings = store.settingsFlow.first()
+        assertTrue(settings.localDownloadsCount >= 1)
+        assertTrue(settings.localSessionsCount >= 1)
+        assertTrue(settings.localTimeInAppMs >= 125_000L)
+        assertEquals(987654321L, settings.lastDismissedPopAdMs)
     }
 }

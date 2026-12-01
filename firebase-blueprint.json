@@ -93,6 +93,128 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "UserMetric": {
+      "title": "UserMetric",
+      "description": "Per-user aggregated telemetry for app analysis (downloads, time in app, sessions).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user"
+        },
+        "displayLabel": {
+          "type": "string",
+          "description": "Non-sensitive display label for admin analytics"
+        },
+        "downloadsCount": {
+          "type": "integer",
+          "description": "Cumulative completed or queued downloads count"
+        },
+        "totalTimeInAppMs": {
+          "type": "integer",
+          "description": "Total foreground time spent inside SaveBox in milliseconds"
+        },
+        "sessionsCount": {
+          "type": "integer",
+          "description": "Total foreground app sessions count"
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "Installed SaveBox version name"
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of user's last recorded activity"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": [
+        "uid",
+        "displayLabel",
+        "downloadsCount",
+        "totalTimeInAppMs",
+        "sessionsCount",
+        "appVersion",
+        "lastActiveAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PopOfferAd": {
+      "title": "PopOfferAd",
+      "description": "Admin-created custom on-screen pop-up special offer ad.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "description": "Admin UID who created this pop-up offer"
+        },
+        "badgeText": {
+          "type": "string",
+          "description": "Short offer pill label (e.g. SPECIAL OFFER)"
+        },
+        "title": {
+          "type": "string",
+          "description": "Offer headline"
+        },
+        "body": {
+          "type": "string",
+          "description": "Offer description details"
+        },
+        "promoCode": {
+          "type": "string",
+          "description": "Optional promo or voucher code"
+        },
+        "ctaLabel": {
+          "type": "string",
+          "description": "Primary action button text"
+        },
+        "actionUrl": {
+          "type": "string",
+          "description": "Optional HTTPS destination link"
+        },
+        "accentStyle": {
+          "type": "string",
+          "enum": ["CYAN", "EMERALD", "AMBER", "ROSE"],
+          "description": "Visual accent preset"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the pop-up offer is live for app users"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": [
+        "authorUid",
+        "badgeText",
+        "title",
+        "body",
+        "ctaLabel",
+        "accentStyle",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -107,6 +229,18 @@
         "$ref": "#/entities/AdminAnnouncement"
       },
       "description": "Admin-broadcast messages, changelogs, and new version update alerts."
+    },
+    "/user_metrics/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserMetric"
+      },
+      "description": "Per-user telemetry for admin app analysis (total users, downloads, time in app)."
+    },
+    "/pop_ads/{popAdId}": {
+      "schema": {
+        "$ref": "#/entities/PopOfferAd"
+      },
+      "description": "Admin-created custom pop-up special offer ads displayed in-app."
     }
   }
 }

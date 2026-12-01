@@ -221,3 +221,98 @@ test("Regular authenticated user: can read published announcements via filtered 
     })
   );
 });
+
+test("User metrics: each user writes only own metrics; only traxxiontech@gmail.com lists all users for analytics", async () => {
+  const userDb = regularUserContext().firestore();
+  const adminDb = adminContext(true).firestore();
+  const past = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    userDb.collection("user_metrics").doc(USER_UID).set({
+      uid: USER_UID,
+      displayLabel: "SaveBox Listener",
+      downloadsCount: 4,
+      totalTimeInAppMs: 120000,
+      sessionsCount: 2,
+      appVersion: "1.0",
+      lastActiveAt: past,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Regular user cannot impersonate another user's metric or list all users
+  await assertFails(
+    userDb.collection("user_metrics").doc(ADMIN_UID).set({
+      uid: ADMIN_UID,
+      displayLabel: "Impersonated",
+      downloadsCount: 99,
+      totalTimeInAppMs: 1000,
+      sessionsCount: 1,
+      appVersion: "1.0",
+      lastActiveAt: past,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertFails(userDb.collection("user_metrics").get());
+
+  // Verified traxxiontech@gmail.com admin CAN list all user_metrics
+  await assertSucceeds(adminDb.collection("user_metrics").get());
+});
+
+test("Pop-up special offer ads: admin creates/updates/deletes, users only list active offers", async () => {
+  const adminDb = adminContext(true).firestore();
+  const userDb = regularUserContext().firestore();
+  const past = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    adminDb.collection("pop_ads").doc("offer_launch").set({
+      authorUid: ADMIN_UID,
+      badgeText: "SPECIAL OFFER",
+      title: "Weekend VIP Media Bundle",
+      body: "Get priority links and check out our latest featured pack.",
+      promoCode: "SAVEBOX20",
+      ctaLabel: "Claim Offer",
+      actionUrl: "https://traxxiontech.com/offers",
+      accentStyle: "AMBER",
+      active: true,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  await assertSucceeds(
+    adminDb.collection("pop_ads").doc("offer_draft").set({
+      authorUid: ADMIN_UID,
+      badgeText: "FLASH DEAL",
+      title: "Hidden Draft Offer",
+      body: "Not live yet.",
+      ctaLabel: "View",
+      accentStyle: "CYAN",
+      active: false,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Regular user can list active pop_ads, cannot read drafts or write pop_ads
+  await assertSucceeds(userDb.collection("pop_ads").where("active", "==", true).limit(10).get());
+  await assertFails(userDb.collection("pop_ads").get());
+  await assertFails(userDb.collection("pop_ads").doc("offer_draft").get());
+  await assertFails(
+    userDb.collection("pop_ads").doc("user_pop").set({
+      authorUid: USER_UID,
+      badgeText: "SPAM",
+      title: "Unauthorized",
+      body: "Should fail",
+      ctaLabel: "Click",
+      accentStyle: "ROSE",
+      active: true,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  await assertSucceeds(adminDb.collection("pop_ads").doc("offer_launch").delete());
+});

@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,15 +19,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInNew
@@ -37,14 +36,11 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -75,17 +71,16 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.Firebase
 import com.traxxiontech.savebox.R
 import com.traxxiontech.savebox.data.remote.AdminAnnouncement
 import com.traxxiontech.savebox.data.remote.AnnouncementCategory
 import com.traxxiontech.savebox.data.remote.AnnouncementsRepository
-import com.traxxiontech.savebox.data.remote.UpdatesNotificationHelper
 import com.traxxiontech.savebox.i18n.LocalAppStrings
 import com.traxxiontech.savebox.ui.components.LiquidGlassCard
 import com.traxxiontech.savebox.ui.components.MediaSourceBadgeChip
@@ -206,6 +201,10 @@ fun signOutGoogleAccount(
 fun UpdatesAndAdminScreen(
     onBack: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    onOpenAdminConsole: () -> Unit = {},
+    onOpenAdminAnalytics: () -> Unit = {},
+    onOpenAdminBroadcasts: () -> Unit = {},
+    onOpenAdminPopAds: () -> Unit = {},
     onNotifyUserMessage: (String) -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -237,7 +236,9 @@ fun UpdatesAndAdminScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     IconButton(
                         onClick = onBack,
-                        modifier = Modifier.testTag("updates_back_button")
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("updates_back_button")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backLabel)
                     }
@@ -299,10 +300,14 @@ fun UpdatesAndAdminScreen(
                         }
                     )
 
-                    AuthenticatedUpdatesContent(
+                    AuthenticatedUpdatesFeedContent(
                         viewModel = announcementsVm,
                         userEmail = user.email.orEmpty(),
                         onOpenUrl = onOpenUrl,
+                        onOpenAdminConsole = onOpenAdminConsole,
+                        onOpenAdminAnalytics = onOpenAdminAnalytics,
+                        onOpenAdminBroadcasts = onOpenAdminBroadcasts,
+                        onOpenAdminPopAds = onOpenAdminPopAds,
                         onNotifyUserMessage = onNotifyUserMessage
                     )
                 }
@@ -390,18 +395,19 @@ private fun UpdatesAuthGateCard(
 }
 
 @Composable
-private fun AuthenticatedUpdatesContent(
+private fun AuthenticatedUpdatesFeedContent(
     viewModel: AnnouncementsViewModel,
     userEmail: String,
     onOpenUrl: (String) -> Unit,
+    onOpenAdminConsole: () -> Unit,
+    onOpenAdminAnalytics: () -> Unit,
+    onOpenAdminBroadcasts: () -> Unit,
+    onOpenAdminPopAds: () -> Unit,
     onNotifyUserMessage: (String) -> Unit
 ) {
     val strings = LocalAppStrings.current
-    val context = LocalContext.current
     val publishedState by viewModel.publishedState.collectAsStateWithLifecycle()
-    val adminFeedState by viewModel.adminFeedState.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
-    val isSubmitting by viewModel.isSubmitting.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
     LaunchedEffect(statusBanner) {
@@ -410,16 +416,6 @@ private fun AuthenticatedUpdatesContent(
             viewModel.consumeStatusBanner()
         }
     }
-
-    var selectedTab by remember { mutableStateOf(0) } // 0 = User Feed, 1 = Admin Studio
-    var category by remember { mutableStateOf(AnnouncementCategory.MESSAGE) }
-    var title by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
-    var versionName by remember { mutableStateOf("") }
-    var versionCodeText by remember { mutableStateOf("") }
-    var changelog by remember { mutableStateOf("") }
-    var updateUrl by remember { mutableStateOf("https://traxxiontech.com") }
-    var publishNow by remember { mutableStateOf(true) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -446,202 +442,60 @@ private fun AuthenticatedUpdatesContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    MediaSourceBadgeChip(
-                        label = if (isAdmin) "Admin" else "Live Sync"
-                    )
+                    MediaSourceBadgeChip(label = if (isAdmin) "Admin" else "Live Sync")
                 }
 
                 if (isAdmin) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            label = { Text("User Feed") },
-                            leadingIcon = { Icon(Icons.Filled.NotificationsActive, null, Modifier.size(16.dp)) }
-                        )
-                        FilterChip(
-                            selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            label = { Text(strings.adminStudioTitle) },
-                            leadingIcon = { Icon(Icons.Filled.AdminPanelSettings, null, Modifier.size(16.dp)) },
-                            modifier = Modifier.testTag("admin_studio_tab")
-                        )
-                    }
-                }
-            }
-        }
-
-        if (isAdmin && selectedTab == 1) {
-            item {
-                LiquidGlassCard(cornerRadius = 24.dp, contentPadding = 16.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.AdminPanelSettings,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = strings.adminStudioTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = onOpenAdminConsole,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .testTag("open_admin_console_button")
                     ) {
-                        AnnouncementCategory.entries.forEach { cat ->
-                            FilterChip(
-                                selected = category == cat,
-                                onClick = { category = cat },
-                                label = { Text(cat.label) }
-                            )
-                        }
+                        Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Open Traxxion Admin Console", fontWeight = FontWeight.Bold)
                     }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("Headline / Title") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("admin_post_title_input")
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedTextField(
-                        value = message,
-                        onValueChange = { message = it },
-                        label = { Text("Message to SaveBox users") },
-                        minLines = 3,
-                        maxLines = 6,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("admin_post_message_input")
-                    )
-
-                    if (category != AnnouncementCategory.MESSAGE) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = versionName,
-                                onValueChange = { versionName = it },
-                                label = { Text("Version (e.g. 2.1.0)") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = versionCodeText,
-                                onValueChange = { versionCodeText = it.filter { c -> c.isDigit() } },
-                                label = { Text("Build #") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.weight(0.7f)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = changelog,
-                            onValueChange = { changelog = it },
-                            label = { Text("What's new / Changelog") },
-                            minLines = 2,
-                            maxLines = 5,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = updateUrl,
-                            onValueChange = { updateUrl = it },
-                            label = { Text("Update / Play Store URL") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Publish live & notify users", style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = publishNow, onCheckedChange = { publishNow = it })
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = {
-                            viewModel.publishBroadcast(
-                                category = category,
-                                title = title,
-                                message = message,
-                                published = publishNow,
-                                versionName = versionName,
-                                versionCodeText = versionCodeText,
-                                changelog = changelog,
-                                updateUrl = updateUrl,
-                                onPublishedSuccess = {
-                                    if (publishNow) {
-                                        UpdatesNotificationHelper.notifyAnnouncement(
-                                            context = context,
-                                            announcement = AdminAnnouncement(
-                                                id = "local_${System.currentTimeMillis()}",
-                                                category = category.code,
-                                                title = title.trim(),
-                                                message = message.trim(),
-                                                versionName = versionName.trim()
-                                            )
-                                        )
-                                    }
-                                    title = ""
-                                    message = ""
-                                    changelog = ""
-                                }
-                            )
-                        },
-                        enabled = !isSubmitting,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("admin_publish_button")
-                    ) {
-                        if (isSubmitting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.publishBroadcast, fontWeight = FontWeight.Bold)
+                        OutlinedButton(
+                            onClick = onOpenAdminAnalytics,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Filled.Analytics, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Analysis", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenAdminBroadcasts,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Notify", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenAdminPopAds,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Filled.LocalOffer, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Pop Ads", maxLines = 1)
                         }
                     }
                 }
             }
         }
 
-        val activeState = if (isAdmin && selectedTab == 1) adminFeedState else publishedState
-        when (activeState) {
+        when (val activeState = publishedState) {
             is AnnouncementsUiState.Loading -> {
                 item {
                     LiquidGlassCard(cornerRadius = 20.dp, contentPadding = 24.dp) {
@@ -685,9 +539,9 @@ private fun AuthenticatedUpdatesContent(
                     items(activeState.items, key = { it.id }) { item ->
                         AnnouncementCard(
                             announcement = item,
-                            showAdminControls = isAdmin && selectedTab == 1,
-                            onTogglePublished = { viewModel.togglePublished(item) },
-                            onDelete = { viewModel.deleteAnnouncement(item) },
+                            showAdminControls = false,
+                            onTogglePublished = {},
+                            onDelete = {},
                             onOpenUrl = onOpenUrl
                         )
                     }
@@ -698,7 +552,7 @@ private fun AuthenticatedUpdatesContent(
 }
 
 @Composable
-private fun AnnouncementCard(
+internal fun AnnouncementCard(
     announcement: AdminAnnouncement,
     showAdminControls: Boolean,
     onTogglePublished: () -> Unit,

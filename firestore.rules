@@ -67,6 +67,50 @@ service cloud.firestore {
              (!('updateUrl' in data) || (data.updateUrl is string && data.updateUrl.size() <= 500));
     }
 
+    function isValidUserMetric(data, userId) {
+      return data.uid is string &&
+             data.uid == userId &&
+             data.uid.size() >= 1 &&
+             data.uid.size() <= 128 &&
+             data.displayLabel is string &&
+             data.displayLabel.size() >= 1 &&
+             data.displayLabel.size() <= 80 &&
+             data.downloadsCount is int &&
+             data.downloadsCount >= 0 &&
+             data.downloadsCount <= 10000000 &&
+             data.totalTimeInAppMs is int &&
+             data.totalTimeInAppMs >= 0 &&
+             data.totalTimeInAppMs <= 999999999999 &&
+             data.sessionsCount is int &&
+             data.sessionsCount >= 0 &&
+             data.sessionsCount <= 10000000 &&
+             data.appVersion is string &&
+             data.appVersion.size() >= 1 &&
+             data.appVersion.size() <= 40;
+    }
+
+    function isValidPopAd(data) {
+      return data.authorUid is string &&
+             data.authorUid.size() >= 1 &&
+             data.authorUid.size() <= 128 &&
+             data.badgeText is string &&
+             data.badgeText.size() >= 1 &&
+             data.badgeText.size() <= 40 &&
+             data.title is string &&
+             data.title.size() >= 2 &&
+             data.title.size() <= 120 &&
+             data.body is string &&
+             data.body.size() >= 2 &&
+             data.body.size() <= 1000 &&
+             data.ctaLabel is string &&
+             data.ctaLabel.size() >= 2 &&
+             data.ctaLabel.size() <= 40 &&
+             data.accentStyle in ['CYAN', 'EMERALD', 'AMBER', 'ROSE'] &&
+             data.active is bool &&
+             (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 40)) &&
+             (!('actionUrl' in data) || (data.actionUrl is string && data.actionUrl.size() <= 500));
+    }
+
     // --- COLLECTIONS ---
     match /admins/{adminUid} {
       allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
@@ -130,6 +174,88 @@ service cloud.firestore {
                        ]);
 
       allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    match /user_metrics/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'uid', 'displayLabel', 'downloadsCount', 'totalTimeInAppMs',
+                         'sessionsCount', 'appVersion', 'lastActiveAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'uid', 'displayLabel', 'downloadsCount', 'totalTimeInAppMs',
+                         'sessionsCount', 'appVersion', 'lastActiveAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserMetric(incoming(), userId) &&
+                       incoming().lastActiveAt is timestamp &&
+                       incoming().lastActiveAt <= request.time &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserMetric(incoming(), userId) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().lastActiveAt is timestamp &&
+                       incoming().lastActiveAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayLabel', 'downloadsCount', 'totalTimeInAppMs',
+                         'sessionsCount', 'appVersion', 'lastActiveAt', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /pop_ads/{popAdId} {
+      allow get: if isSignedIn() &&
+                    isValidId(popAdId) &&
+                    (existing().active == true || isAdmin());
+
+      allow list: if isSignedIn() &&
+                     (existing().active == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(popAdId) &&
+                       incoming().authorUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'authorUid', 'badgeText', 'title', 'body',
+                         'ctaLabel', 'accentStyle', 'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorUid', 'badgeText', 'title', 'body',
+                         'promoCode', 'ctaLabel', 'actionUrl', 'accentStyle',
+                         'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPopAd(incoming()) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time;
+
+      allow update: if isAdmin() &&
+                       isValidId(popAdId) &&
+                       isValidPopAd(incoming()) &&
+                       incoming().authorUid == existing().authorUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'badgeText', 'title', 'body', 'promoCode',
+                         'ctaLabel', 'actionUrl', 'accentStyle', 'active', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(popAdId);
     }
   }
 }

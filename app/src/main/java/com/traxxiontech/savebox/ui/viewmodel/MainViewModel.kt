@@ -304,6 +304,25 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun setLastDismissedPopAdMs(timestampMs: Long) {
+        viewModelScope.launch {
+            settingsStore.setLastDismissedPopAdMs(timestampMs)
+        }
+    }
+
+    fun recordSessionStart() {
+        viewModelScope.launch {
+            settingsStore.incrementSessionsCount()
+        }
+    }
+
+    fun recordTimeInApp(deltaMs: Long) {
+        if (deltaMs <= 0L) return
+        viewModelScope.launch {
+            settingsStore.addTimeInAppMs(deltaMs)
+        }
+    }
+
     fun consumeSnackbar() {
         _snackbarMessage.value = null
     }
@@ -466,7 +485,7 @@ class MainViewModel @Inject constructor(
         pendingDownloadPayload = null
     }
 
-    fun grantDownloadPass(durationMinutes: Long = 60L) {
+    fun grantDownloadPass(durationMinutes: Long = 10L) {
         _downloadPassExpiresAtMs.value = System.currentTimeMillis() + durationMinutes * 60_000L
         _showRewardedAdDialog.value = false
         val action = pendingDownloadPayload
@@ -495,6 +514,7 @@ class MainViewModel @Inject constructor(
                 customFolder = customFolder,
                 alsoSaveCoverArt = alsoSaveCoverArt
             )
+            settingsStore.incrementDownloadTelemetry()
             _analyzeState.value = AnalyzeUiState.Idle
             _youtubeSheetMedia.value = null
             _snackbarMessage.value = "Queued \"${customTitle.ifBlank { analyzed.title }}\" (${format.label})"

@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
@@ -48,11 +47,13 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +66,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -73,38 +77,56 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
-import com.google.firebase.Firebase
 import com.traxxiontech.savebox.data.local.DownloadEntity
+import com.traxxiontech.savebox.data.remote.AdminTelemetryRepository
 import com.traxxiontech.savebox.data.remote.AnnouncementsRepository
+import com.traxxiontech.savebox.data.remote.PopOfferAd
 import com.traxxiontech.savebox.data.remote.UpdatesNotificationHelper
 import com.traxxiontech.savebox.i18n.AppStrings
 import com.traxxiontech.savebox.i18n.LocalAppStrings
 import com.traxxiontech.savebox.model.MediaType
 import com.traxxiontech.savebox.ui.components.AnimatedAuroraBackdrop
+import com.traxxiontech.savebox.ui.components.CustomPopOfferDialog
 import com.traxxiontech.savebox.ui.components.RewardedDownloadPassDialog
+import com.traxxiontech.savebox.ui.screens.AboutDeveloperScreen
+import com.traxxiontech.savebox.ui.screens.AdminAnalyticsScreen
+import com.traxxiontech.savebox.ui.screens.AdminBroadcastScreen
+import com.traxxiontech.savebox.ui.screens.AdminConsoleHubScreen
+import com.traxxiontech.savebox.ui.screens.AdminPopAdsScreen
 import com.traxxiontech.savebox.ui.screens.AudioPlayerScreen
+import com.traxxiontech.savebox.ui.screens.BackgroundSettingsScreen
 import com.traxxiontech.savebox.ui.screens.BrowserScreen
+import com.traxxiontech.savebox.ui.screens.DownloadSettingsScreen
+import com.traxxiontech.savebox.ui.screens.FavoritesScreen
 import com.traxxiontech.savebox.ui.screens.FileManagerScreen
 import com.traxxiontech.savebox.ui.screens.HomeScreen
 import com.traxxiontech.savebox.ui.screens.LanguageSelectionScreen
+import com.traxxiontech.savebox.ui.screens.LanguageSettingsScreen
 import com.traxxiontech.savebox.ui.screens.LibraryScreen
 import com.traxxiontech.savebox.ui.screens.MiniAudioPlayerBar
 import com.traxxiontech.savebox.ui.screens.PhotoViewerScreen
+import com.traxxiontech.savebox.ui.screens.PlaybackSettingsScreen
 import com.traxxiontech.savebox.ui.screens.PrivacyPolicyGateScreen
 import com.traxxiontech.savebox.ui.screens.PrivacyPolicyScreen
 import com.traxxiontech.savebox.ui.screens.QueueScreen
+import com.traxxiontech.savebox.ui.screens.RecentDownloadsScreen
 import com.traxxiontech.savebox.ui.screens.SearchScreen
 import com.traxxiontech.savebox.ui.screens.SettingsScreen
 import com.traxxiontech.savebox.ui.screens.SplashScreen
 import com.traxxiontech.savebox.ui.screens.StatusSaverScreen
+import com.traxxiontech.savebox.ui.screens.StorageBackupSettingsScreen
+import com.traxxiontech.savebox.ui.screens.ThemeSettingsScreen
 import com.traxxiontech.savebox.ui.screens.UpdatesAndAdminScreen
+import com.traxxiontech.savebox.ui.screens.VaultStatsScreen
 import com.traxxiontech.savebox.ui.screens.VideoPlayerScreen
 import com.traxxiontech.savebox.ui.screens.attemptSilentGoogleSignIn
 import com.traxxiontech.savebox.ui.theme.LocalSaveBoxGlassTokens
 import com.traxxiontech.savebox.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -116,7 +138,21 @@ sealed interface SaveBoxRoute {
     @Serializable data object StatusSaver : SaveBoxRoute
     @Serializable data object FileManager : SaveBoxRoute
     @Serializable data object Settings : SaveBoxRoute
+    @Serializable data object RecentDownloads : SaveBoxRoute
+    @Serializable data object Favorites : SaveBoxRoute
+    @Serializable data object VaultStats : SaveBoxRoute
+    @Serializable data object ThemeSettings : SaveBoxRoute
+    @Serializable data object LanguageSettings : SaveBoxRoute
+    @Serializable data object BackgroundSettings : SaveBoxRoute
+    @Serializable data object DownloadSettings : SaveBoxRoute
+    @Serializable data object PlaybackSettings : SaveBoxRoute
+    @Serializable data object StorageBackupSettings : SaveBoxRoute
+    @Serializable data object AboutDeveloper : SaveBoxRoute
     @Serializable data object UpdatesAndAdmin : SaveBoxRoute
+    @Serializable data object AdminConsole : SaveBoxRoute
+    @Serializable data object AdminAnalytics : SaveBoxRoute
+    @Serializable data object AdminBroadcast : SaveBoxRoute
+    @Serializable data object AdminPopAds : SaveBoxRoute
     @Serializable data object PrivacyPolicy : SaveBoxRoute
     @Serializable data object Queue : SaveBoxRoute
     @Serializable data object AudioPlayer : SaveBoxRoute
@@ -208,6 +244,7 @@ fun SaveBoxRootShell(
 @Composable
 private fun SaveBoxMainApp(viewModel: MainViewModel) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val strings = LocalAppStrings.current
     val glassTokens = LocalSaveBoxGlassTokens.current
     val navController = rememberNavController()
@@ -255,8 +292,73 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
 
     val notificationsEnabledLatest by rememberUpdatedState(settings.notificationsEnabled)
     val lastNotifiedMsLatest by rememberUpdatedState(settings.lastNotifiedAnnouncementMs)
+    val lastDismissedPopAdMsLatest by rememberUpdatedState(settings.lastDismissedPopAdMs)
     val announcementsRepo = remember(context) { AnnouncementsRepository(context) }
+    val adminTelemetryRepo = remember(context) { AdminTelemetryRepository(context) }
+    val appVersionLabel = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "1.0"
+    }
 
+    // Session & time-in-app foreground tracking
+    var isForeground by remember { mutableStateOf(true) }
+    var lastForegroundCheckpointMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isForeground = true
+                    lastForegroundCheckpointMs = System.currentTimeMillis()
+                    viewModel.recordSessionStart()
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    val now = System.currentTimeMillis()
+                    val delta = (now - lastForegroundCheckpointMs).coerceIn(0L, 120_000L)
+                    lastForegroundCheckpointMs = now
+                    isForeground = false
+                    if (delta > 1_000L) {
+                        viewModel.recordTimeInApp(delta)
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(isForeground) {
+        while (isForeground) {
+            delay(30_000L)
+            val now = System.currentTimeMillis()
+            val delta = (now - lastForegroundCheckpointMs).coerceIn(0L, 60_000L)
+            lastForegroundCheckpointMs = now
+            if (delta > 0L) {
+                viewModel.recordTimeInApp(delta)
+            }
+        }
+    }
+
+    LaunchedEffect(
+        currentAuthUser?.uid,
+        settings.localDownloadsCount,
+        settings.localSessionsCount,
+        settings.localTimeInAppMs / 30_000L
+    ) {
+        if (currentAuthUser == null) return@LaunchedEffect
+        runCatching {
+            adminTelemetryRepo.syncOwnMetrics(
+                localDownloadsCount = settings.localDownloadsCount,
+                localTimeInAppMs = settings.localTimeInAppMs,
+                localSessionsCount = settings.localSessionsCount,
+                appVersion = appVersionLabel
+            )
+        }
+    }
+
+    // Observe admin announcements / version notifications
     LaunchedEffect(currentAuthUser?.uid) {
         if (currentAuthUser == null) return@LaunchedEffect
         try {
@@ -273,7 +375,34 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // Silent background listener: auth/network errors are surfaced inside UpdatesAndAdminScreen
+            // Silent background listener
+        }
+    }
+
+    // Observe custom pop-up special offer ads posted by traxxiontech@gmail.com
+    var activePopOffer by remember { mutableStateOf<PopOfferAd?>(null) }
+    var lastShownOfferId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(currentAuthUser?.uid) {
+        if (currentAuthUser == null) {
+            activePopOffer = null
+            return@LaunchedEffect
+        }
+        try {
+            adminTelemetryRepo.observeActivePopAds().collect { offers ->
+                val latest = offers.firstOrNull { it.active } ?: return@collect
+                val ts = latest.effectiveTimestampMs()
+                val shouldShow = (ts > 0L && ts > lastDismissedPopAdMsLatest) ||
+                    (ts == 0L && latest.id.isNotBlank() && latest.id != lastShownOfferId)
+                if (shouldShow) {
+                    lastShownOfferId = latest.id
+                    activePopOffer = latest
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Silent background listener
         }
     }
 
@@ -284,13 +413,17 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
         }
     }
 
+    val isTopLevelTab =
+        backStackEntry?.destination?.hasRoute<SaveBoxRoute.Home>() == true ||
+            backStackEntry?.destination?.hasRoute<SaveBoxRoute.Browser>() == true ||
+            backStackEntry?.destination?.hasRoute<SaveBoxRoute.Library>() == true ||
+            backStackEntry?.destination?.hasRoute<SaveBoxRoute.Search>() == true ||
+            backStackEntry?.destination?.hasRoute<SaveBoxRoute.Settings>() == true ||
+            backStackEntry?.destination?.hasRoute<SaveBoxRoute.FileManager>() == true
+
     val isVideoScreen = backStackEntry?.destination?.hasRoute<SaveBoxRoute.VideoPlayer>() == true
     val isPhotoScreen = backStackEntry?.destination?.hasRoute<SaveBoxRoute.PhotoViewer>() == true
-    val isAudioFullScreen = backStackEntry?.destination?.hasRoute<SaveBoxRoute.AudioPlayer>() == true
-    val isQueueScreen = backStackEntry?.destination?.hasRoute<SaveBoxRoute.Queue>() == true
-    val isPrivacyScreen = backStackEntry?.destination?.hasRoute<SaveBoxRoute.PrivacyPolicy>() == true
-    val isUpdatesScreen = backStackEntry?.destination?.hasRoute<SaveBoxRoute.UpdatesAndAdmin>() == true
-    val showNavigationChrome = !isVideoScreen && !isPhotoScreen && !isAudioFullScreen && !isPrivacyScreen && !isUpdatesScreen
+    val showNavigationChrome = isTopLevelTab || backStackEntry == null
 
     fun playMediaEntity(item: DownloadEntity) {
         when (MediaType.fromString(item.mediaType)) {
@@ -372,7 +505,7 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
                     contentWindowInsets = if (isVideoScreen || isPhotoScreen) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     bottomBar = {
-                        if (showNavigationChrome && !isQueueScreen) {
+                        if (showNavigationChrome) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -443,12 +576,13 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
                                         navigateToTab(SaveBoxRoute.Search)
                                     },
                                     onOpenLibrary = { navigateToTab(SaveBoxRoute.Library) },
+                                    onOpenRecentDownloads = { navController.navigate(SaveBoxRoute.RecentDownloads) },
+                                    onOpenFavorites = { navController.navigate(SaveBoxRoute.Favorites) },
+                                    onOpenVaultStats = { navController.navigate(SaveBoxRoute.VaultStats) },
                                     onOpenFileManager = { navController.navigate(SaveBoxRoute.FileManager) },
                                     onOpenPrivacyPolicy = { navController.navigate(SaveBoxRoute.PrivacyPolicy) },
                                     onOpenBrowser = { navigateToTab(SaveBoxRoute.Browser) },
-                                    onOpenAudioPlayer = { navController.navigate(SaveBoxRoute.AudioPlayer) },
-                                    onOpenUpdates = { navController.navigate(SaveBoxRoute.UpdatesAndAdmin) },
-                                    onPlayMedia = { playMediaEntity(it) }
+                                    onOpenUpdates = { navController.navigate(SaveBoxRoute.UpdatesAndAdmin) }
                                 )
                             }
 
@@ -485,6 +619,39 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
                                 )
                             }
 
+                            composable<SaveBoxRoute.RecentDownloads> {
+                                BackHandler { navController.popBackStack() }
+                                RecentDownloadsScreen(
+                                    viewModel = viewModel,
+                                    onBack = { navController.popBackStack() },
+                                    onPlayMedia = { playMediaEntity(it) },
+                                    onOpenLibrary = { navigateToTab(SaveBoxRoute.Library) },
+                                    onOpenSearch = { scope ->
+                                        viewModel.setSearchScope(scope)
+                                        navigateToTab(SaveBoxRoute.Search)
+                                    }
+                                )
+                            }
+
+                            composable<SaveBoxRoute.Favorites> {
+                                BackHandler { navController.popBackStack() }
+                                FavoritesScreen(
+                                    viewModel = viewModel,
+                                    onBack = { navController.popBackStack() },
+                                    onPlayMedia = { playMediaEntity(it) }
+                                )
+                            }
+
+                            composable<SaveBoxRoute.VaultStats> {
+                                BackHandler { navController.popBackStack() }
+                                VaultStatsScreen(
+                                    viewModel = viewModel,
+                                    onBack = { navController.popBackStack() },
+                                    onOpenQueue = { navController.navigate(SaveBoxRoute.Queue) },
+                                    onOpenFileManager = { navController.navigate(SaveBoxRoute.FileManager) }
+                                )
+                            }
+
                             composable<SaveBoxRoute.StatusSaver> {
                                 BackHandler { navigateToTab(SaveBoxRoute.Home) }
                                 StatusSaverScreen(viewModel = viewModel)
@@ -502,15 +669,100 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
                             composable<SaveBoxRoute.Settings> {
                                 SettingsScreen(
                                     viewModel = viewModel,
-                                    onOpenInAppBrowser = { url -> openInAppBrowser(url) },
+                                    onOpenThemeSettings = { navController.navigate(SaveBoxRoute.ThemeSettings) },
+                                    onOpenLanguageSettings = { navController.navigate(SaveBoxRoute.LanguageSettings) },
+                                    onOpenBackgroundSettings = { navController.navigate(SaveBoxRoute.BackgroundSettings) },
+                                    onOpenDownloadSettings = { navController.navigate(SaveBoxRoute.DownloadSettings) },
+                                    onOpenPlaybackSettings = { navController.navigate(SaveBoxRoute.PlaybackSettings) },
+                                    onOpenStorageBackupSettings = { navController.navigate(SaveBoxRoute.StorageBackupSettings) },
+                                    onOpenAboutDeveloper = { navController.navigate(SaveBoxRoute.AboutDeveloper) },
                                     onOpenPrivacyPolicy = { navController.navigate(SaveBoxRoute.PrivacyPolicy) },
                                     onOpenUpdates = { navController.navigate(SaveBoxRoute.UpdatesAndAdmin) }
+                                )
+                            }
+
+                            composable<SaveBoxRoute.ThemeSettings> {
+                                BackHandler { navController.popBackStack() }
+                                ThemeSettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+                            }
+
+                            composable<SaveBoxRoute.LanguageSettings> {
+                                BackHandler { navController.popBackStack() }
+                                LanguageSettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+                            }
+
+                            composable<SaveBoxRoute.BackgroundSettings> {
+                                BackHandler { navController.popBackStack() }
+                                BackgroundSettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+                            }
+
+                            composable<SaveBoxRoute.DownloadSettings> {
+                                BackHandler { navController.popBackStack() }
+                                DownloadSettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+                            }
+
+                            composable<SaveBoxRoute.PlaybackSettings> {
+                                BackHandler { navController.popBackStack() }
+                                PlaybackSettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+                            }
+
+                            composable<SaveBoxRoute.StorageBackupSettings> {
+                                BackHandler { navController.popBackStack() }
+                                StorageBackupSettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+                            }
+
+                            composable<SaveBoxRoute.AboutDeveloper> {
+                                BackHandler { navController.popBackStack() }
+                                AboutDeveloperScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onOpenInAppBrowser = { url -> openInAppBrowser(url) }
                                 )
                             }
 
                             composable<SaveBoxRoute.UpdatesAndAdmin> {
                                 BackHandler { navController.popBackStack() }
                                 UpdatesAndAdminScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onOpenUrl = { url -> openInAppBrowser(url) },
+                                    onOpenAdminConsole = { navController.navigate(SaveBoxRoute.AdminConsole) },
+                                    onOpenAdminAnalytics = { navController.navigate(SaveBoxRoute.AdminAnalytics) },
+                                    onOpenAdminBroadcasts = { navController.navigate(SaveBoxRoute.AdminBroadcast) },
+                                    onOpenAdminPopAds = { navController.navigate(SaveBoxRoute.AdminPopAds) },
+                                    onNotifyUserMessage = { msg -> viewModel.showMessage(msg) }
+                                )
+                            }
+
+                            composable<SaveBoxRoute.AdminConsole> {
+                                BackHandler { navController.popBackStack() }
+                                AdminConsoleHubScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onOpenAnalytics = { navController.navigate(SaveBoxRoute.AdminAnalytics) },
+                                    onOpenBroadcasts = { navController.navigate(SaveBoxRoute.AdminBroadcast) },
+                                    onOpenPopAds = { navController.navigate(SaveBoxRoute.AdminPopAds) },
+                                    onNotifyUserMessage = { msg -> viewModel.showMessage(msg) }
+                                )
+                            }
+
+                            composable<SaveBoxRoute.AdminAnalytics> {
+                                BackHandler { navController.popBackStack() }
+                                AdminAnalyticsScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onNotifyUserMessage = { msg -> viewModel.showMessage(msg) }
+                                )
+                            }
+
+                            composable<SaveBoxRoute.AdminBroadcast> {
+                                BackHandler { navController.popBackStack() }
+                                AdminBroadcastScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onOpenUrl = { url -> openInAppBrowser(url) },
+                                    onNotifyUserMessage = { msg -> viewModel.showMessage(msg) }
+                                )
+                            }
+
+                            composable<SaveBoxRoute.AdminPopAds> {
+                                BackHandler { navController.popBackStack() }
+                                AdminPopAdsScreen(
                                     onBack = { navController.popBackStack() },
                                     onOpenUrl = { url -> openInAppBrowser(url) },
                                     onNotifyUserMessage = { msg -> viewModel.showMessage(msg) }
@@ -590,10 +842,34 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
                 }
             }
         }
+
         if (showRewardedAdDialog) {
             RewardedDownloadPassDialog(
                 onDismiss = { viewModel.dismissRewardedAdDialog() },
                 onRewardGranted = { viewModel.grantDownloadPass() }
+            )
+        }
+
+        activePopOffer?.let { offer ->
+            val dismissStamp = maxOf(offer.effectiveTimestampMs(), System.currentTimeMillis())
+            CustomPopOfferDialog(
+                offer = offer,
+                onDismiss = {
+                    activePopOffer = null
+                    viewModel.setLastDismissedPopAdMs(dismissStamp)
+                },
+                onActionClick = { ad ->
+                    activePopOffer = null
+                    viewModel.setLastDismissedPopAdMs(dismissStamp)
+                    if (ad.actionUrl.startsWith("https://", ignoreCase = true)) {
+                        openInAppBrowser(ad.actionUrl)
+                    } else if (ad.promoCode.isNotBlank()) {
+                        viewModel.showMessage("Promo code ready: ${ad.promoCode}")
+                    }
+                },
+                onCopyPromo = { code ->
+                    viewModel.showMessage("Copied promo code: $code")
+                }
             )
         }
     }

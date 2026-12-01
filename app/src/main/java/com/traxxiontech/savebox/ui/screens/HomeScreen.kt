@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
@@ -42,7 +41,6 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
@@ -54,7 +52,6 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,7 +70,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -97,9 +93,6 @@ import com.traxxiontech.savebox.ui.components.LiquidGlassCard
 import com.traxxiontech.savebox.ui.components.MediaSourceBadgeChip
 import com.traxxiontech.savebox.ui.components.ShimmerSkeletonCard
 import com.traxxiontech.savebox.ui.components.ThumbnailDownloadProgressOverlay
-import com.traxxiontech.savebox.ui.theme.AuroraViolet
-import com.traxxiontech.savebox.ui.theme.ElectricCyan
-import com.traxxiontech.savebox.ui.theme.EmeraldMint
 import com.traxxiontech.savebox.ui.viewmodel.AnalyzeUiState
 import com.traxxiontech.savebox.ui.viewmodel.MainViewModel
 
@@ -109,12 +102,13 @@ fun HomeScreen(
     onOpenQueue: () -> Unit,
     onOpenSearch: (SearchScope) -> Unit,
     onOpenLibrary: () -> Unit,
+    onOpenRecentDownloads: () -> Unit = onOpenLibrary,
+    onOpenFavorites: () -> Unit = onOpenLibrary,
+    onOpenVaultStats: () -> Unit = onOpenLibrary,
     onOpenFileManager: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
     onOpenBrowser: () -> Unit,
-    onOpenAudioPlayer: () -> Unit,
-    onOpenUpdates: () -> Unit = {},
-    onPlayMedia: (DownloadEntity) -> Unit
+    onOpenUpdates: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val urlInput by viewModel.urlInput.collectAsStateWithLifecycle()
@@ -123,8 +117,6 @@ fun HomeScreen(
     val completedDownloads by viewModel.completedDownloads.collectAsStateWithLifecycle()
     val queueDownloads by viewModel.queueDownloads.collectAsStateWithLifecycle()
     val favorites by viewModel.favoriteDownloads.collectAsStateWithLifecycle()
-    val recentlyPlayed by viewModel.recentlyPlayed.collectAsStateWithLifecycle()
-    val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
     val storageBreakdown by viewModel.storageBreakdown.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val downloadPassExpiresAtMs by viewModel.downloadPassExpiresAtMs.collectAsStateWithLifecycle()
@@ -188,14 +180,14 @@ fun HomeScreen(
                             onClick = { viewModel.openDownloadPassAd() },
                             label = {
                                 Text(
-                                    text = if (passRemainingMinutes > 0L) "${passRemainingMinutes}m Pass" else "Pass",
+                                    text = if (passRemainingMinutes > 0L) "${passRemainingMinutes}m Pass" else "10m Pass",
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Filled.Timer,
-                                    contentDescription = "Download Pass",
+                                    contentDescription = "10-Minute Download Pass",
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -408,7 +400,6 @@ fun HomeScreen(
                         }
                     }
 
-                    // Loading / Error feedback
                     when (val state = analyzeState) {
                         is AnalyzeUiState.Loading -> {
                             Spacer(modifier = Modifier.height(14.dp))
@@ -440,7 +431,7 @@ fun HomeScreen(
                 }
             }
 
-            // Inline Fetched Media Preview & Quality/Size Selector right on screen
+            // Inline Fetched Media Preview & Quality/Size Selector
             val fetchedState = analyzeState as? AnalyzeUiState.Success
             if (fetchedState != null) {
                 item(key = "fetched_media_preview_${fetchedState.media.sourceUrl}") {
@@ -455,7 +446,134 @@ fun HomeScreen(
                 }
             }
 
-            // Legal Notice Card
+            // Active Downloads strip only when items are active
+            if (queueDownloads.isNotEmpty()) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Active Downloads (${queueDownloads.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        TextButton(onClick = onOpenQueue) {
+                            Text("Open Queue")
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(queueDownloads, key = { "q_${it.id}" }) { dlItem ->
+                            ActiveQueueChipCard(item = dlItem, onClick = onOpenQueue)
+                        }
+                    }
+                }
+            }
+
+            // Dedicated Pages Hub (replaces crowded stacked inline lists)
+            item {
+                Text(
+                    text = strings.quickActions,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        HomePageTile(
+                            title = strings.recentDownloads,
+                            subtitle = "${completedDownloads.size} saved items",
+                            icon = Icons.Filled.History,
+                            testTag = "home_recent_downloads_tile",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenRecentDownloads
+                        )
+                        HomePageTile(
+                            title = strings.favorites,
+                            subtitle = "${favorites.size} bookmarked",
+                            icon = Icons.Filled.Favorite,
+                            testTag = "home_favorites_tile",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenFavorites
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        HomePageTile(
+                            title = strings.vaultStats,
+                            subtitle = FormatUtils.formatBytes(totalSavedBytes),
+                            icon = Icons.Filled.Storage,
+                            testTag = "home_vault_stats_tile",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenVaultStats
+                        )
+                        HomePageTile(
+                            title = "File Manager",
+                            subtitle = "DocumentFile folders",
+                            icon = Icons.Filled.FolderOpen,
+                            testTag = "home_files_tile",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenFileManager
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        HomePageTile(
+                            title = "YouTube",
+                            subtitle = "Search online media",
+                            icon = Icons.Filled.Search,
+                            testTag = "home_youtube_tile",
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenSearch(SearchScope.YOUTUBE) }
+                        )
+                        HomePageTile(
+                            title = "Browser",
+                            subtitle = "Google & Web",
+                            icon = Icons.Filled.Public,
+                            testTag = "home_browser_tile",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenBrowser
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        HomePageTile(
+                            title = strings.updatesAndNotices,
+                            subtitle = "Releases & Admin",
+                            icon = Icons.Filled.Notifications,
+                            testTag = "home_updates_tile",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenUpdates
+                        )
+                        HomePageTile(
+                            title = "Privacy",
+                            subtitle = "Policy & Terms",
+                            icon = Icons.Filled.PrivacyTip,
+                            testTag = "home_privacy_tile",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenPrivacyPolicy
+                        )
+                    }
+                }
+            }
+
+            // Compact Legal Notice Card
             item {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -483,239 +601,46 @@ fun HomeScreen(
                     }
                 }
             }
-
-            // Active Downloads with Thumbnail Circular Progress Overlay
-            if (queueDownloads.isNotEmpty()) {
-                item {
-                    SectionHeaderRow(
-                        title = "Active Downloads (${queueDownloads.size})",
-                        actionLabel = "Queue",
-                        onAction = onOpenQueue
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(queueDownloads, key = { "q_${it.id}" }) { dlItem ->
-                            CompactMediaCard(
-                                item = dlItem,
-                                onClick = onOpenQueue
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Quick Actions
-            item {
-                Text(
-                    text = strings.quickActions,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuickActionTile(
-                        title = "YouTube",
-                        subtitle = "Search Media",
-                        icon = Icons.Filled.Search,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onOpenSearch(SearchScope.YOUTUBE) }
-                    )
-                    QuickActionTile(
-                        title = "Browser",
-                        subtitle = "Google & Web",
-                        icon = Icons.Filled.Public,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenBrowser
-                    )
-                    QuickActionTile(
-                        title = "Files",
-                        subtitle = "DocumentFile",
-                        icon = Icons.Filled.FolderOpen,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenFileManager
-                    )
-                    QuickActionTile(
-                        title = "Privacy",
-                        subtitle = "Policy Info",
-                        icon = Icons.Filled.PrivacyTip,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenPrivacyPolicy
-                    )
-                }
-            }
-
-            // Download Statistics & Storage Usage
-            item {
-                LiquidGlassCard(cornerRadius = 22.dp, contentPadding = 16.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.Storage,
-                                contentDescription = "Storage",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = strings.vaultStats,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-                        Text(
-                            text = FormatUtils.formatBytes(totalSavedBytes),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        StatMetricItem("Saved", "${completedDownloads.size}", Modifier.weight(1f))
-                        StatMetricItem("Favorites", "${favorites.size}", Modifier.weight(1f))
-                        StatMetricItem("Queue", "${queueDownloads.size}", Modifier.weight(1f))
-                        StatMetricItem("Played", "${recentlyPlayed.size}", Modifier.weight(1f))
-                    }
-                }
-            }
-
-            // Recently Played Media
-            if (recentlyPlayed.isNotEmpty()) {
-                item {
-                    SectionHeaderRow(
-                        title = "Recently Played",
-                        actionLabel = "Library",
-                        onAction = onOpenLibrary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(recentlyPlayed, key = { "rp_${it.id}" }) { item ->
-                            CompactMediaCard(
-                                item = item,
-                                onClick = { onPlayMedia(item) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Recent Downloads
-            item {
-                SectionHeaderRow(
-                    title = strings.recentDownloads,
-                    actionLabel = "View All",
-                    onAction = onOpenLibrary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                if (completedDownloads.isEmpty()) {
-                    LiquidGlassCard(cornerRadius = 20.dp, contentPadding = 18.dp) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.FolderOpen,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Your SaveBox Vault is ready",
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = "Paste any video or image URL above, or search YouTube to save media offline.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        completedDownloads.take(5).forEach { item ->
-                            CompactDownloadRow(
-                                item = item,
-                                onPlay = { onPlayMedia(item) },
-                                onToggleFavorite = { viewModel.toggleFavorite(item) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Favorite Downloads
-            if (favorites.isNotEmpty()) {
-                item {
-                    SectionHeaderRow(
-                        title = strings.favorites,
-                        actionLabel = "See All",
-                        onAction = onOpenLibrary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(favorites.take(8), key = { "fav_${it.id}" }) { item ->
-                            CompactMediaCard(item = item, onClick = { onPlayMedia(item) })
-                        }
-                    }
-                }
-            }
-
-            // Search History
-            if (recentSearches.isNotEmpty()) {
-                item {
-                    SectionHeaderRow(
-                        title = "Recent Links & Searches",
-                        actionLabel = "Clear",
-                        onAction = { viewModel.clearSearchHistory() }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        recentSearches.take(10).forEach { entry ->
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    if (entry.isUrl) {
-                                        viewModel.pasteAndFetch(entry.query)
-                                    } else {
-                                        viewModel.setGlobalSearchQuery(entry.query)
-                                        onOpenSearch(SearchScope.YOUTUBE)
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        text = entry.query,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 180.dp)
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.History,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors()
-                            )
-                        }
-                    }
-                }
-            }
         }
+    }
+}
+
+@Composable
+private fun HomePageTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    LiquidGlassCard(
+        modifier = modifier.testTag(testTag),
+        cornerRadius = 20.dp,
+        contentPadding = 14.dp,
+        onClick = onClick
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -766,7 +691,6 @@ private fun FetchedMediaPreviewCard(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Large Media Preview directly on screen
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -838,7 +762,6 @@ private fun FetchedMediaPreviewCard(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Interactive Quality + Size Cards
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             analyzed.formats.forEach { option ->
                 val isSelected = option.id == selectedFormat.id
@@ -972,93 +895,14 @@ private fun FetchedMediaPreviewCard(
 }
 
 @Composable
-private fun QuickActionTile(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    LiquidGlassCard(
-        modifier = modifier,
-        cornerRadius = 18.dp,
-        contentPadding = 12.dp,
-        onClick = onClick
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = title,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun StatMetricItem(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun SectionHeaderRow(
-    title: String,
-    actionLabel: String,
-    onAction: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        TextButton(onClick = onAction) {
-            Text(actionLabel)
-        }
-    }
-}
-
-private fun resolveHomeThumbModel(thumbnailUrl: String?): Any {
-    if (thumbnailUrl.isNullOrBlank()) return R.drawable.img_album_placeholder
-    return if (thumbnailUrl.startsWith("/")) {
-        java.io.File(thumbnailUrl)
-    } else {
-        thumbnailUrl
-    }
-}
-
-@Composable
-private fun CompactMediaCard(
+private fun ActiveQueueChipCard(
     item: DownloadEntity,
     onClick: () -> Unit
 ) {
+    val thumbModel: Any = item.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { path ->
+        if (path.startsWith("/")) java.io.File(path) else path
+    } ?: R.drawable.img_album_placeholder
+
     LiquidGlassCard(
         modifier = Modifier.width(156.dp),
         cornerRadius = 20.dp,
@@ -1068,43 +912,24 @@ private fun CompactMediaCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(92.dp)
+                .height(86.dp)
                 .clip(RoundedCornerShape(14.dp))
         ) {
             AsyncImage(
-                model = resolveHomeThumbModel(item.thumbnailUrl),
+                model = thumbModel,
                 contentDescription = item.title,
                 placeholder = painterResource(id = R.drawable.img_album_placeholder),
                 error = painterResource(id = R.drawable.img_album_placeholder),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            if (item.status == "DOWNLOADING" || item.status == "QUEUED" || item.status == "PAUSED") {
-                ThumbnailDownloadProgressOverlay(
-                    progress = item.progressFraction,
-                    status = item.status,
-                    isIndeterminate = item.status == "DOWNLOADING" && item.fileSizeBytes <= 0L,
-                    modifier = Modifier.fillMaxSize(),
-                    ringSize = 44.dp
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(ElectricCyan, AuroraViolet))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = "Play",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            ThumbnailDownloadProgressOverlay(
+                progress = item.progressFraction,
+                status = item.status,
+                isIndeterminate = item.status == "DOWNLOADING" && item.fileSizeBytes <= 0L,
+                modifier = Modifier.fillMaxSize(),
+                ringSize = 44.dp
+            )
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -1119,56 +944,5 @@ private fun CompactMediaCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1
         )
-    }
-}
-
-@Composable
-private fun CompactDownloadRow(
-    item: DownloadEntity,
-    onPlay: () -> Unit,
-    onToggleFavorite: () -> Unit
-) {
-    LiquidGlassCard(
-        cornerRadius = 18.dp,
-        contentPadding = 12.dp,
-        onClick = onPlay
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AsyncImage(
-                model = resolveHomeThumbModel(item.thumbnailUrl),
-                contentDescription = item.title,
-                placeholder = painterResource(id = R.drawable.img_album_placeholder),
-                error = painterResource(id = R.drawable.img_album_placeholder),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(12.dp))
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "${item.folderCategory} • ${FormatUtils.formatBytes(item.fileSizeBytes)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = onToggleFavorite) {
-                Icon(
-                    imageVector = Icons.Filled.Favorite,
-                    contentDescription = "Favorite",
-                    tint = if (item.isFavorite) EmeraldMint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                )
-            }
-        }
     }
 }

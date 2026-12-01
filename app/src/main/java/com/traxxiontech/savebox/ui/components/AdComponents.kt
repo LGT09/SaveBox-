@@ -63,6 +63,16 @@ import com.google.android.gms.ads.appopen.AppOpenAd
 import com.google.android.gms.ads.nativead.NativeAd
 import com.google.android.gms.ads.nativead.NativeAdOptions
 import com.google.android.gms.ads.nativead.NativeAdView
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.traxxiontech.savebox.data.remote.PopOfferAccent
+import com.traxxiontech.savebox.data.remote.PopOfferAd
+import com.traxxiontech.savebox.ui.theme.AuroraViolet
+import com.traxxiontech.savebox.ui.theme.ElectricCyan
+import com.traxxiontech.savebox.ui.theme.EmeraldMint
 
 object SaveBoxAdUnits {
     const val APP_ID = "ca-app-pub-4601877857713565~1719613958"
@@ -418,7 +428,7 @@ fun RewardedDownloadPassDialog(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "View this brief sponsored slot to unlock 60 minutes of unlimited media downloads.",
+                    text = "View this brief sponsored slot to unlock 10 minutes of unlimited media downloads.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -447,7 +457,7 @@ fun RewardedDownloadPassDialog(
                             .testTag("claim_download_pass_button"),
                         shape = RoundedCornerShape(16.dp)
                     ) {
-                        Text("Unlock 60-Min Pass & Download", fontWeight = FontWeight.Bold)
+                        Text("Unlock 10-Min Pass & Download", fontWeight = FontWeight.Bold)
                     }
                     TextButton(onClick = onDismiss) {
                         Text("Cancel")
@@ -471,6 +481,143 @@ fun RewardedDownloadPassDialog(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CustomPopOfferDialog(
+    offer: PopOfferAd,
+    onDismiss: () -> Unit,
+    onActionClick: (PopOfferAd) -> Unit,
+    onCopyPromo: (String) -> Unit = {}
+) {
+    val clipboard = LocalClipboardManager.current
+    val accentColor = when (offer.accentEnum()) {
+        PopOfferAccent.CYAN -> ElectricCyan
+        PopOfferAccent.EMERALD -> EmeraldMint
+        PopOfferAccent.AMBER -> Color(0xFFD97706)
+        PopOfferAccent.ROSE -> AuroraViolet
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        GlassCard(
+            cornerRadius = 26.dp,
+            contentPadding = 22.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("custom_pop_offer_dialog")
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = accentColor.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LocalOffer,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = offer.badgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = accentColor
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("pop_offer_close_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Close Offer",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = offer.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = offer.body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                if (offer.promoCode.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    OutlinedButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(offer.promoCode))
+                            onCopyPromo(offer.promoCode)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = "Copy Promo Code",
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Code: ${offer.promoCode}",
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Button(
+                    onClick = { onActionClick(offer) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("pop_offer_cta_button"),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(offer.ctaLabel, fontWeight = FontWeight.Bold)
+                }
+
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("pop_offer_dismiss_button")
+                ) {
+                    Text("Maybe Later")
                 }
             }
         }
