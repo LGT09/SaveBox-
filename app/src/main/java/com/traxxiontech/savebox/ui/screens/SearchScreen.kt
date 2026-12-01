@@ -72,6 +72,7 @@ import com.traxxiontech.savebox.i18n.LocalAppStrings
 import com.traxxiontech.savebox.model.MediaType
 import com.traxxiontech.savebox.model.SearchResultItem
 import com.traxxiontech.savebox.model.SearchScope
+import com.traxxiontech.savebox.ui.components.AdBannerView
 import com.traxxiontech.savebox.ui.components.GlassCard
 import com.traxxiontech.savebox.ui.components.MediaSourceBadgeChip
 import com.traxxiontech.savebox.ui.components.ShimmerSkeletonCard
@@ -202,7 +203,9 @@ fun SearchScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            AdBannerView(compact = true)
+            Spacer(modifier = Modifier.height(6.dp))
 
             LazyColumn(
                 contentPadding = PaddingValues(bottom = 130.dp),

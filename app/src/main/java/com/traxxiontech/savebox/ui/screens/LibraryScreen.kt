@@ -1,10 +1,14 @@
 package com.traxxiontech.savebox.ui.screens
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -65,6 +69,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -181,6 +186,22 @@ fun LibraryScreen(
     }
 
     val context = LocalContext.current
+    var hasAudioAccess by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val audioPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasAudioAccess = granted
+        if (granted) {
+            viewModel.onAudioPermissionGranted()
+        }
+    }
+
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var gridSizeMenuExpanded by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<DownloadEntity?>(null) }
@@ -471,6 +492,37 @@ fun LibraryScreen(
                         Icon(Icons.Filled.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(strings.scanFolder, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+
+            if (!hasAudioAccess && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                Spacer(modifier = Modifier.height(8.dp))
+                GlassCard(cornerRadius = 18.dp, contentPadding = 12.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Auto-scan songs on device",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Allow audio access to load your music automatically without picking folders.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Button(
+                            onClick = { audioPermLauncher.launch(Manifest.permission.READ_MEDIA_AUDIO) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("grant_audio_scan_button")
+                        ) {
+                            Text("Allow")
+                        }
                     }
                 }
             }

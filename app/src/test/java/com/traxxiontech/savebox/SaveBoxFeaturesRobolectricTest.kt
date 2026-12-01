@@ -197,10 +197,8 @@ class SaveBoxFeaturesRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("rewarded_download_pass_dialog").assertIsDisplayed()
-        composeRule.onNodeWithText("Sponsored Download Pass").assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "View this brief sponsored slot to unlock 10 minutes of unlimited media downloads."
-        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Unlock 10-Min Download Pass").assertIsDisplayed()
+        composeRule.onNodeWithText("0 / 3 full-screen video ads verified").assertIsDisplayed()
     }
 
     @Test

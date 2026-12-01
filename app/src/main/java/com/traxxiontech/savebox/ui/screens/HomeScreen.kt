@@ -88,6 +88,7 @@ import com.traxxiontech.savebox.model.AnalyzedMedia
 import com.traxxiontech.savebox.model.MediaFormatOption
 import com.traxxiontech.savebox.model.MediaType
 import com.traxxiontech.savebox.model.SearchScope
+import com.traxxiontech.savebox.ui.components.AdBannerView
 import com.traxxiontech.savebox.ui.components.FormatUtils
 import com.traxxiontech.savebox.ui.components.LiquidGlassCard
 import com.traxxiontech.savebox.ui.components.MediaSourceBadgeChip
@@ -571,6 +572,10 @@ fun HomeScreen(
                         )
                     }
                 }
+            }
+
+            item {
+                AdBannerView()
             }
 
             // Compact Legal Notice Card

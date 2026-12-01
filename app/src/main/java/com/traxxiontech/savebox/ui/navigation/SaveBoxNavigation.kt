@@ -274,18 +274,32 @@ private fun SaveBoxMainApp(viewModel: MainViewModel) {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    val notificationPermLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { _ -> }
+    val startupPermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            results[Manifest.permission.READ_MEDIA_AUDIO] == true
+        ) {
+            viewModel.onAudioPermissionGranted()
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            val missing = buildList {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_AUDIO)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    add(Manifest.permission.READ_MEDIA_AUDIO)
+                }
+            }
+            if (missing.isNotEmpty()) {
+                startupPermissionsLauncher.launch(missing.toTypedArray())
             }
         }
         attemptSilentGoogleSignIn(

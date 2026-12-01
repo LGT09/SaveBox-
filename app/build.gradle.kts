@@ -22,6 +22,19 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    val envPropsFile = rootProject.file(".env")
+    val rewardedUnitFromEnv = if (envPropsFile.exists()) {
+      envPropsFile.readLines()
+          .firstOrNull { it.trim().startsWith("ADMOB_REWARDED_AD_UNIT_ID=") }
+          ?.substringAfter("=")
+          ?.trim()
+          ?.trim('"')
+          .orEmpty()
+    } else ""
+    val rewardedUnit = System.getenv("ADMOB_REWARDED_AD_UNIT_ID")?.trim().orEmpty()
+        .ifBlank { rewardedUnitFromEnv }
+    buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"$rewardedUnit\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

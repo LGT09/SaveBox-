@@ -1,7 +1,11 @@
 package com.traxxiontech.savebox.ui.viewmodel
 
 import android.app.Application
+import android.database.ContentObserver
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.traxxiontech.savebox.data.download.DocumentFileManager
@@ -45,6 +49,8 @@ import com.traxxiontech.savebox.player.EqualizerState
 import com.traxxiontech.savebox.player.MediaControllerManager
 import com.traxxiontech.savebox.player.SleepTimerOption
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -271,11 +277,28 @@ class MainViewModel @Inject constructor(
     private val _isRefreshingFiles = MutableStateFlow(false)
     val isRefreshingFiles: StateFlow<Boolean> = _isRefreshingFiles.asStateFlow()
 
+    private var mediaStoreDebounceJob: Job? = null
+    private val mediaStoreObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            mediaStoreDebounceJob?.cancel()
+            mediaStoreDebounceJob = viewModelScope.launch {
+                delay(1500L)
+                scanDeviceMedia(silent = true)
+            }
+        }
+    }
+
     init {
         mediaControllerManager.connect()
         refreshStorageMetrics()
         refreshManagedFiles()
         scanDeviceMedia(silent = true)
+        runCatching {
+            val resolver = getApplication<Application>().contentResolver
+            resolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, mediaStoreObserver)
+            resolver.registerContentObserver(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, mediaStoreObserver)
+            resolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, mediaStoreObserver)
+        }
         viewModelScope.launch {
             settings
                 .distinctUntilChangedBy { it.customFolderTreeUri to it.secondaryFolderTreeUri }
@@ -285,6 +308,13 @@ class MainViewModel @Inject constructor(
                         scanDeviceMedia(silent = true)
                     }
                 }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        runCatching {
+            getApplication<Application>().contentResolver.unregisterContentObserver(mediaStoreObserver)
         }
     }
 
@@ -651,6 +681,11 @@ class MainViewModel @Inject constructor(
     }
 
     private var lastDeviceScanMs: Long = 0L
+
+    fun onAudioPermissionGranted() {
+        lastDeviceScanMs = 0L
+        scanDeviceMedia(silent = false)
+    }
 
     // Device Media Scanning & Pickers (Play Policy Compliant)
     fun scanDeviceMedia(silent: Boolean = false) {

@@ -6,8 +6,8 @@ import android.app.NotificationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import com.google.android.gms.ads.MobileAds
-import com.traxxiontech.savebox.ui.components.AppOpenAdManager
+import com.google.firebase.FirebaseApp
+import com.traxxiontech.savebox.ui.components.SaveBoxAdsManager
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,14 +27,15 @@ class SaveBoxApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        runCatching {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this)
+            }
+        }
         createNotificationChannels()
         appScope.launch {
-            runCatching {
-                MobileAds.initialize(this@SaveBoxApplication) {
-                    Handler(Looper.getMainLooper()).post {
-                        AppOpenAdManager.loadAd(this@SaveBoxApplication)
-                    }
-                }
+            Handler(Looper.getMainLooper()).post {
+                SaveBoxAdsManager.initialize(this@SaveBoxApplication)
             }
         }
     }

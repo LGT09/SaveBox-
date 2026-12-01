@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
@@ -270,11 +271,17 @@ class LocalMediaScanner(
             MediaStore.Audio.Media.DATE_MODIFIED,
             MediaStore.Audio.Media.DATA
         )
+        val selection = buildString {
+            append("${MediaStore.Audio.Media.SIZE} > 0")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                append(" AND ${MediaStore.Audio.Media.IS_PENDING} = 0")
+            }
+        }
         runCatching {
             context.contentResolver.query(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                 projection,
-                null,
+                selection,
                 null,
                 "${MediaStore.Audio.Media.DATE_MODIFIED} DESC, ${MediaStore.Audio.Media.DATE_ADDED} DESC"
             )?.use { cursor ->
@@ -384,11 +391,17 @@ class LocalMediaScanner(
             MediaStore.MediaColumns.DATE_MODIFIED,
             MediaStore.MediaColumns.DATA
         )
+        val selection = buildString {
+            append("${MediaStore.MediaColumns.SIZE} > 0")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                append(" AND ${MediaStore.MediaColumns.IS_PENDING} = 0")
+            }
+        }
         runCatching {
             context.contentResolver.query(
                 collection,
                 projection,
-                null,
+                selection,
                 null,
                 "${MediaStore.MediaColumns.DATE_MODIFIED} DESC, ${MediaStore.MediaColumns.DATE_ADDED} DESC"
             )?.use { cursor ->
