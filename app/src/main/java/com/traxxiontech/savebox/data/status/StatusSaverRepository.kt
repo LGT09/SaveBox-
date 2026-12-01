@@ -79,9 +79,15 @@ class StatusSaverRepository(
 
     suspend fun importMediaToVault(item: LocalFolderMediaItem): DownloadEntity? = withContext(Dispatchers.IO) {
         return@withContext try {
+            val existingByUri = downloadDao.getByPathOrUri(item.uriString)
+            if (existingByUri != null) return@withContext existingByUri
+
             val sourceUri = Uri.parse(item.uriString)
             val destFileName = "IMP_${item.name}"
             val targetFile = storageManager.getTargetFile("Favorites", destFileName)
+
+            val existingByPath = downloadDao.getByPathOrUri(targetFile.absolutePath)
+            if (existingByPath != null) return@withContext existingByPath
 
             context.contentResolver.openInputStream(sourceUri)?.use { input ->
                 FileOutputStream(targetFile).use { output ->

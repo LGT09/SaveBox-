@@ -1,5 +1,7 @@
 package com.traxxiontech.savebox.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +80,9 @@ import com.traxxiontech.savebox.R
 import com.traxxiontech.savebox.data.local.DownloadEntity
 import com.traxxiontech.savebox.model.RepeatPlaybackMode
 import com.traxxiontech.savebox.model.VisualizerStyle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.style.TextAlign
+import com.traxxiontech.savebox.player.LrcParser
 import com.traxxiontech.savebox.player.SleepTimerOption
 import com.traxxiontech.savebox.ui.components.AdBannerView
 import com.traxxiontech.savebox.ui.components.AnimatedAudioVisualizer
@@ -209,6 +215,14 @@ fun AudioPlayerScreen(
     var showPlaybackSettingsSheet by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
 
+    val lrcPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importLrcForCurrentTrack(uri)
+        }
+    }
+
     val activeRepeatMode = when (state.repeatMode) {
         Player.REPEAT_MODE_ONE -> RepeatPlaybackMode.REPEAT_ONE
         Player.REPEAT_MODE_ALL -> RepeatPlaybackMode.REPEAT_ALL
@@ -325,23 +339,123 @@ fun AudioPlayerScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Artwork or Lyrics View
+            // Artwork or Synced .lrc Lyrics View
             if (showLyrics) {
+                val parsed = state.parsedLyrics
+                val lines = parsed?.lines.orEmpty()
+                val activeIndex = remember(lines, state.positionMs, parsed?.isSynced) {
+                    if (parsed?.isSynced == true) {
+                        LrcParser.findActiveLineIndex(lines, state.positionMs)
+                    } else -1
+                }
+                val lyricsListState = rememberLazyListState()
+                LaunchedEffect(activeIndex, showLyrics) {
+                    if (showLyrics && activeIndex >= 0 && activeIndex < lines.size) {
+                        lyricsListState.animateScrollToItem((activeIndex - 1).coerceAtLeast(0))
+                    }
+                }
+
                 GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(225.dp),
+                        .height(225.dp)
+                        .testTag("audio_lyrics_card"),
                     cornerRadius = 26.dp,
-                    contentPadding = 18.dp
+                    contentPadding = 16.dp
                 ) {
-                    Text("Lyrics", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Lyrics",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (parsed != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = if (parsed.isSynced) "Synced .lrc" else parsed.sourceLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { lrcPicker.launch(arrayOf("*/*")) }
+                                .testTag("load_lrc_button")
+                        ) {
+                            Text(
+                                text = if (parsed != null) "Change .lrc" else "Load .lrc",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = state.embeddedLyrics
-                            ?: "No embedded lyrics metadata found in \"${track.title}\".",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+
+                    if (lines.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No .lrc lyrics found for \"${track.title}\". Place a matching .lrc file alongside the audio or tap Load .lrc.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            state = lyricsListState,
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            itemsIndexed(lines) { idx, line ->
+                                val isActive = idx == activeIndex
+                                Text(
+                                    text = line.text,
+                                    style = if (isActive) {
+                                        MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    } else {
+                                        MaterialTheme.typography.bodyMedium
+                                    },
+                                    color = when {
+                                        isActive -> MaterialTheme.colorScheme.primary
+                                        parsed?.isSynced == true && idx < activeIndex ->
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = line.timeMs >= 0L) {
+                                            if (line.timeMs >= 0L) viewModel.seekTo(line.timeMs)
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             } else {
                 val artworkModel = remember(track.id, track.thumbnailUrl) { resolveAudioArtworkModel(track) }

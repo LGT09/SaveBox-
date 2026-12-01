@@ -54,6 +54,10 @@ class StorageManager(private val context: Context) {
         return File(context.filesDir, "cover_art").apply { if (!exists()) mkdirs() }
     }
 
+    fun getLyricsDir(): File {
+        return File(getSaveBoxRootDir(), "Lyrics").apply { if (!exists()) mkdirs() }
+    }
+
     fun getStorageBreakdown(): List<StorageFolderBreakdown> {
         ensureAllFolders()
         val root = getSaveBoxRootDir()

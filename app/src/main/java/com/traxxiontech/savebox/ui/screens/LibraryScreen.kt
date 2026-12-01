@@ -100,6 +100,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.traxxiontech.savebox.R
@@ -151,9 +154,26 @@ fun LibraryScreen(
         }
     }
 
+    LaunchedEffect(Unit) {
+        viewModel.scanDeviceMedia(silent = true)
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.scanDeviceMedia(silent = true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val displayItems = remember(items, queueDownloads, filter, searchQuery) {
         val activeItems = if (filter == LibraryFilter.ALL && searchQuery.isBlank()) {
-            queueDownloads.filter { it.status == "DOWNLOADING" || it.status == "QUEUED" || it.status == "PAUSED" }
+            queueDownloads
+                .filter { it.status == "DOWNLOADING" || it.status == "QUEUED" || it.status == "PAUSED" }
+                .sortedWith(compareByDescending<DownloadEntity> { it.createdAt }.thenByDescending { it.id })
         } else {
             emptyList()
         }
@@ -394,7 +414,7 @@ fun LibraryScreen(
                 }
             }
 
-            // Glass Device Media Scanner & Quick Picker Bar
+            // Glass Device Media Auto-Sync & Quick Picker Bar
             GlassCard(cornerRadius = 20.dp, contentPadding = 10.dp) {
                 Row(
                     modifier = Modifier
@@ -403,6 +423,24 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    OutlinedButton(
+                        onClick = { viewModel.scanDeviceMedia(silent = false) },
+                        enabled = !isScanning,
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("library_sync_media_button")
+                    ) {
+                        if (isScanning) {
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isScanning) "Syncing..." else "Sync Media",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                     OutlinedButton(
                         onClick = {
                             photoVideoPicker.launch(
@@ -535,7 +573,7 @@ fun LibraryScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         Text("No SaveBox media in this section yet", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "Tap Photos & Videos, Add Songs, or Scan Folder above to load your media with cover art.",
+                            text = "Tap Sync Media to detect recent files on your phone, or pick Photos, Videos & Songs above.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

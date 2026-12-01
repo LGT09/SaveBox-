@@ -205,7 +205,9 @@ class MainViewModel @Inject constructor(
             }
             .let { list ->
                 when (sort) {
-                    SortOption.DATE_DESC -> list.sortedByDescending { it.createdAt }
+                    SortOption.DATE_DESC -> list.sortedWith(
+                        compareByDescending<DownloadEntity> { it.createdAt }.thenByDescending { it.id }
+                    )
                     SortOption.NAME_ASC -> list.sortedBy { it.title.lowercase() }
                     SortOption.SIZE_DESC -> list.sortedByDescending { it.fileSizeBytes }
                     SortOption.TYPE -> list.sortedBy { it.mediaType }
@@ -648,8 +650,15 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    private var lastDeviceScanMs: Long = 0L
+
     // Device Media Scanning & Pickers (Play Policy Compliant)
     fun scanDeviceMedia(silent: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (_isScanningDeviceMedia.value) return
+        if (silent && (now - lastDeviceScanMs) < 4_000L) return
+        lastDeviceScanMs = now
+
         viewModelScope.launch {
             _isScanningDeviceMedia.value = true
             val currentSettings = settings.value
@@ -661,9 +670,9 @@ class MainViewModel @Inject constructor(
             _isScanningDeviceMedia.value = false
             if (!silent) {
                 _snackbarMessage.value = if (found > 0) {
-                    "Scanned & indexed $found media files with cover art"
+                    "Synced $found new media item(s)"
                 } else {
-                    "Scan complete — library is up to date"
+                    "Library synced — all accessible media is up to date"
                 }
             }
         }
@@ -675,9 +684,9 @@ class MainViewModel @Inject constructor(
             val saved = localMediaScanner.importPickedMediaUris(uris, mediaTypeHint)
             refreshStorageMetrics()
             _snackbarMessage.value = if (saved.isNotEmpty()) {
-                "Added ${saved.size} item(s) to SaveBox Library"
+                "Added ${saved.size} new item(s) to SaveBox Library"
             } else {
-                "Unable to import selected files"
+                "Selected media is already in SaveBox Library"
             }
         }
     }
@@ -774,6 +783,15 @@ class MainViewModel @Inject constructor(
     fun setPlaybackSpeed(speed: Float) = mediaControllerManager.setPlaybackSpeed(speed)
     fun setSleepTimer(option: SleepTimerOption) = mediaControllerManager.setSleepTimer(option)
     fun removeFromAudioQueue(index: Int) = mediaControllerManager.removeFromQueue(index)
+    fun importLrcForCurrentTrack(uri: Uri) {
+        mediaControllerManager.importLrcForCurrentTrack(uri) { ok ->
+            _snackbarMessage.value = if (ok) {
+                "Loaded .lrc lyrics for current track"
+            } else {
+                "Could not read .lrc lyrics from selected file"
+            }
+        }
+    }
 
     fun setEqualizerEnabled(enabled: Boolean) = AudioEffectsManager.setEnabled(enabled)
     fun setEqualizerBand(index: Short, levelMb: Short) = AudioEffectsManager.setBandLevel(index, levelMb)

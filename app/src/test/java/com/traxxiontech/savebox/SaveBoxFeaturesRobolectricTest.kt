@@ -12,6 +12,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.traxxiontech.savebox.data.download.DocumentFileManager
 import com.traxxiontech.savebox.data.download.StorageManager
+import com.traxxiontech.savebox.data.local.DownloadEntity
 import com.traxxiontech.savebox.data.local.FavoriteEntity
 import com.traxxiontech.savebox.data.local.SaveBoxDatabase
 import com.traxxiontech.savebox.data.local.SettingsDataStore
@@ -22,6 +23,8 @@ import com.traxxiontech.savebox.data.remote.AnnouncementCategory
 import com.traxxiontech.savebox.data.remote.AnnouncementsRepository
 import com.traxxiontech.savebox.data.remote.PopOfferAccent
 import com.traxxiontech.savebox.data.remote.PopOfferAd
+import com.traxxiontech.savebox.data.status.LocalMediaScanner
+import com.traxxiontech.savebox.player.LrcParser
 import com.traxxiontech.savebox.i18n.AppLanguage
 import com.traxxiontech.savebox.i18n.stringsForLanguage
 import com.traxxiontech.savebox.model.AppThemeMode
@@ -348,5 +351,130 @@ class SaveBoxFeaturesRobolectricTest {
         assertTrue(settings.localSessionsCount >= 1)
         assertTrue(settings.localTimeInAppMs >= 125_000L)
         assertEquals(987654321L, settings.lastDismissedPopAdMs)
+    }
+
+    @Test
+    fun lrcParser_parsesTimestampsMultiTagsOffsetAndSidecarFiles() {
+        runBlocking {
+            val rawLrc = """
+                [ti:SaveBox Anthem]
+                [ar:Traxxion Tech]
+                [offset:500]
+                [00:05.50]First verse line
+                [00:10.00][00:40.00]SaveBox chorus repeat
+            """.trimIndent()
+
+            val parsed = LrcParser.parse(rawLrc, "anthem.lrc")
+            assertNotNull(parsed)
+            assertTrue(parsed!!.isSynced)
+            assertEquals("SaveBox Anthem", parsed.title)
+            assertEquals("Traxxion Tech", parsed.artist)
+            assertEquals(3, parsed.lines.size)
+            // 5500ms - 500ms offset = 5000ms
+            assertEquals(5_000L, parsed.lines[0].timeMs)
+            assertEquals("First verse line", parsed.lines[0].text)
+            // 10000ms - 500ms = 9500ms
+            assertEquals(9_500L, parsed.lines[1].timeMs)
+            assertEquals("SaveBox chorus repeat", parsed.lines[1].text)
+            // 40000ms - 500ms = 39500ms
+            assertEquals(39_500L, parsed.lines[2].timeMs)
+
+            assertEquals(0, LrcParser.findActiveLineIndex(parsed.lines, 5_100L))
+            assertEquals(1, LrcParser.findActiveLineIndex(parsed.lines, 12_000L))
+            assertEquals(2, LrcParser.findActiveLineIndex(parsed.lines, 42_000L))
+
+            // Sidecar .lrc next to local audio file
+            storageManager.ensureAllFolders()
+            val musicDir = File(storageManager.getSaveBoxRootDir(), "Music")
+            val audioFile = File(musicDir, "MidnightEcho.mp3").apply { writeText("mp3-bytes") }
+            val sidecarLrc = File(musicDir, "MidnightEcho.lrc").apply { writeText(rawLrc) }
+
+            val entity = DownloadEntity(
+                id = 77L,
+                title = "MidnightEcho",
+                fileName = audioFile.name,
+                sourceUrl = audioFile.absolutePath,
+                downloadUrl = audioFile.absolutePath,
+                sourceHost = "SaveBox Music",
+                mediaType = "AUDIO",
+                qualityLabel = "Audio",
+                localFilePath = audioFile.absolutePath,
+                status = "COMPLETED"
+            )
+            val resolved = LrcParser.resolveLyricsForTrack(context, entity)
+            assertNotNull(resolved)
+            assertEquals(3, resolved!!.lines.size)
+
+            sidecarLrc.delete()
+            audioFile.delete()
+        }
+    }
+
+    @Test
+    fun localMediaScanner_deduplicatesDoubledEntriesAndPreservesFavorites() {
+        runBlocking {
+            storageManager.ensureAllFolders()
+            val musicDir = File(storageManager.getSaveBoxRootDir(), "Music")
+            val songFile = File(musicDir, "UniqueTrack.mp3").apply { writeText("0123456789ABCDEF") }
+
+            val downloadDao = db.downloadDao()
+            val mediaItemDao = db.mediaItemDao()
+
+            // Simulate doubled entries: local SaveBox copy + duplicate MediaStore URI copy with same normalized filename & size
+            downloadDao.insert(
+                DownloadEntity(
+                    title = "UniqueTrack",
+                    fileName = "UniqueTrack.mp3",
+                    sourceUrl = "content://media/picker/1",
+                    downloadUrl = "content://media/picker/1",
+                    sourceHost = "Device Import",
+                    mediaType = "AUDIO",
+                    qualityLabel = "Imported Audio",
+                    fileSizeBytes = songFile.length(),
+                    downloadedBytes = songFile.length(),
+                    localFilePath = songFile.absolutePath,
+                    localUri = "file://${songFile.absolutePath}",
+                    folderCategory = "Music",
+                    status = "COMPLETED",
+                    isFavorite = false,
+                    createdAt = 1000L
+                )
+            )
+            downloadDao.insert(
+                DownloadEntity(
+                    title = "UniqueTrack",
+                    fileName = "1234_UniqueTrack.mp3",
+                    sourceUrl = "content://media/external/audio/media/999",
+                    downloadUrl = "content://media/external/audio/media/999",
+                    sourceHost = "Device Music",
+                    mediaType = "AUDIO",
+                    qualityLabel = "Audio",
+                    fileSizeBytes = songFile.length(),
+                    downloadedBytes = songFile.length(),
+                    localFilePath = null,
+                    localUri = "content://media/external/audio/media/999",
+                    folderCategory = "Music",
+                    status = "COMPLETED",
+                    isFavorite = true,
+                    createdAt = 2000L
+                )
+            )
+
+            val scanner = LocalMediaScanner(context, storageManager, downloadDao, mediaItemDao)
+            val removed = scanner.deduplicateExistingLibrary()
+            assertEquals(1, removed)
+
+            val afterCleanup = downloadDao.getAllOnce()
+            assertEquals(1, afterCleanup.size)
+            assertTrue(afterCleanup.first().isFavorite)
+            assertEquals(songFile.absolutePath, afterCleanup.first().localFilePath)
+
+            // Running scan again must not re-add the existing file
+            val addedOnRescan = scanner.scanAllAccessibleMedia(null, null)
+            assertEquals(0, addedOnRescan)
+            assertEquals(1, downloadDao.getAllOnce().size)
+
+            songFile.delete()
+        }
     }
 }

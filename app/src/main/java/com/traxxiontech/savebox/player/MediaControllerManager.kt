@@ -47,6 +47,7 @@ data class AudioPlayerState(
     val playbackSpeed: Float = 1.0f,
     val embeddedArtwork: Bitmap? = null,
     val embeddedLyrics: String? = null,
+    val parsedLyrics: ParsedLyrics? = null,
     val sleepTimerRemainingSec: Long = 0L,
     val selectedSleepOption: SleepTimerOption = SleepTimerOption.OFF
 )
@@ -298,36 +299,67 @@ class MediaControllerManager(
             .build()
     }
 
+    fun importLrcForCurrentTrack(uri: Uri, onResult: (Boolean) -> Unit = {}) {
+        val track = _state.value.currentTrack ?: run {
+            onResult(false)
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val parsed = LrcParser.saveImportedLrcForTrack(context, track, uri)
+            withContext(Dispatchers.Main) {
+                if (parsed != null) {
+                    _state.value = _state.value.copy(
+                        parsedLyrics = parsed,
+                        embeddedLyrics = parsed.rawText
+                    )
+                    onResult(true)
+                } else {
+                    onResult(false)
+                }
+            }
+        }
+    }
+
     private fun extractLocalMetadata(entity: DownloadEntity) {
         scope.launch(Dispatchers.IO) {
             val path = entity.localFilePath
-            if (path.isNullOrBlank() || !File(path).exists()) {
-                withContext(Dispatchers.Main) {
-                    _state.value = _state.value.copy(embeddedArtwork = null, embeddedLyrics = null)
-                }
-                return@launch
-            }
+            val contentUri = entity.localUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
             val retriever = MediaMetadataRetriever()
+            var bitmap: Bitmap? = null
+            var fallbackText: String? = null
+
             try {
-                retriever.setDataSource(path)
-                val artBytes = retriever.embeddedPicture
-                val bitmap = artBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                // Standard metadata key 24 or custom lyrics tag if present
-                val lyrics = runCatching {
-                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPILATION)
-                }.getOrNull()
-                withContext(Dispatchers.Main) {
-                    _state.value = _state.value.copy(
-                        embeddedArtwork = bitmap,
-                        embeddedLyrics = lyrics?.takeIf { it.length > 20 }
-                    )
+                val hasFile = !path.isNullOrBlank() && File(path).exists()
+                if (hasFile) {
+                    retriever.setDataSource(path)
+                } else if (contentUri != null) {
+                    retriever.setDataSource(context, contentUri)
+                }
+
+                if (hasFile || contentUri != null) {
+                    val artBytes = runCatching { retriever.embeddedPicture }.getOrNull()
+                    bitmap = artBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                    fallbackText = runCatching {
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPILATION)
+                    }.getOrNull()?.takeIf { it.length > 20 }
                 }
             } catch (_: Throwable) {
-                withContext(Dispatchers.Main) {
-                    _state.value = _state.value.copy(embeddedArtwork = null, embeddedLyrics = null)
-                }
+                // Ignore metadata failure and still resolve .lrc sidecar
             } finally {
                 runCatching { retriever.release() }
+            }
+
+            val resolvedLrc = LrcParser.resolveLyricsForTrack(context, entity)
+                ?: fallbackText?.let { LrcParser.parse(it, "Embedded") }
+
+            withContext(Dispatchers.Main) {
+                if (_state.value.currentTrack?.id == entity.id) {
+                    _state.value = _state.value.copy(
+                        embeddedArtwork = bitmap,
+                        parsedLyrics = resolvedLrc,
+                        embeddedLyrics = resolvedLrc?.rawText ?: fallbackText
+                    )
+                }
             }
         }
     }
